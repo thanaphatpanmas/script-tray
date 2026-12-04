@@ -1,0 +1,11 @@
+// What the Home window needs from the running app (implemented by the tray context, which owns the settings and the tray icons).
+interface IHomeHost
+{
+    AppSettings Settings { get; }
+    string[] ListScripts();
+    string[] ListProjects();
+    string[] ListCommands(string project);
+    void RunScript(string label);
+    void RunCommand(string project, string key);
+    void ApplySettings(AppSettings settings);
+}

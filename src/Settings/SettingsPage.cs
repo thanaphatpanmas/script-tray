@@ -1,0 +1,110 @@
+using System;
+using System.Windows.Forms;
+
+// The Settings page of the Home window. Like Windows Settings, every change is applied as soon as it is valid; there is no OK button.
+class SettingsPage : StackPanel
+{
+    const int NarrowEditor = 160;
+
+    readonly AppSettings working;
+    readonly Action<AppSettings> apply;
+    bool isLoading;
+
+    readonly ThemedButton browseButton = new ThemedButton();
+    readonly ThemedComboBox languageBox = new ThemedComboBox();
+    readonly ThemedComboBox themeBox = new ThemedComboBox();
+    readonly ToggleSwitch startupSwitch = new ToggleSwitch();
+    SettingCard folderCard;
+
+    public SettingsPage(AppSettings current, Action<AppSettings> apply)
+    {
+        working = current.Clone();
+        this.apply = apply;
+        Padding = new Padding(DisplayScale.Scale(32), DisplayScale.Scale(24), DisplayScale.Scale(32), DisplayScale.Scale(32));
+        MaxContentWidth = 900;
+
+        isLoading = true;
+        Controls.Add(TextLabels.Title(Loc.T("settings.title")));
+        AddGeneralSection();
+        AddAboutSection();
+        LoadValues();
+        isLoading = false;
+    }
+
+    void AddGeneralSection()
+    {
+        Controls.Add(TextLabels.Section(Loc.T("settings.tab.general")));
+
+        browseButton.Text = Loc.T("settings.browse");
+        browseButton.Size = browseButton.GetPreferredSize(System.Drawing.Size.Empty);
+        browseButton.Click += delegate { BrowseForFolder(); };
+        folderCard = AddCard(Glyphs.Folder, "settings.scriptsFolder", working.ScriptsFolder, browseButton);
+        folderCard.IsDescriptionPath = true;
+
+        languageBox.Items.AddRange(new object[] { "English", "ไทย" });
+        AddCard(Glyphs.Globe, "settings.language", null, Sized(languageBox, NarrowEditor));
+        languageBox.SelectedIndexChanged += delegate { Apply(); };
+
+        themeBox.Items.AddRange(new object[] { Loc.T("settings.themeSystem"), Loc.T("settings.themeLight"), Loc.T("settings.themeDark") });
+        AddCard(Glyphs.Palette, "settings.theme", Loc.T("settings.themeHint"), Sized(themeBox, NarrowEditor));
+        themeBox.SelectedIndexChanged += delegate { Apply(); };
+
+        AddCard(Glyphs.Power, "settings.startup", null, startupSwitch);
+        startupSwitch.CheckedChanged += delegate { if (!isLoading) StartupRegistration.SetEnabled(startupSwitch.Checked); };
+    }
+
+    void AddAboutSection()
+    {
+        Controls.Add(TextLabels.Section(Loc.T("settings.about")));
+        Controls.Add(new SettingCard(Glyphs.Info, AppInfo.Name + " " + AppInfo.Version, Loc.T("settings.aboutDescription"), null));
+    }
+
+    SettingCard AddCard(string glyph, string titleKey, string description, Control editor)
+    {
+        var card = new SettingCard(glyph, Loc.T(titleKey), description, editor);
+        Controls.Add(card);
+        return card;
+    }
+
+    static Control Sized(Control control, int width)
+    {
+        control.Width = DisplayScale.Scale(width);
+        return control;
+    }
+
+    void LoadValues()
+    {
+        languageBox.SelectedIndex = working.Language == "th" ? 1 : 0;
+        themeBox.SelectedIndex = (int)working.Theme;
+        startupSwitch.Checked = StartupRegistration.IsEnabled;
+        string problem = Launchers.FolderProblem(working.ScriptsFolder);
+        if (problem != null) folderCard.ShowError(problem);
+    }
+
+    // A folder without the launcher is shown on the card and not applied.
+    void BrowseForFolder()
+    {
+        using (var dialog = new FolderBrowserDialog { Description = Loc.T("settings.browseDescription"), SelectedPath = working.ScriptsFolder })
+        {
+            if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+            string problem = Launchers.FolderProblem(dialog.SelectedPath);
+            if (problem != null)
+            {
+                folderCard.ShowError(problem);
+                return;
+            }
+            working.ScriptsFolder = dialog.SelectedPath;
+            folderCard.Description = dialog.SelectedPath;
+            Apply();
+        }
+    }
+
+    // Copies the controls into the settings and hands a copy to the app.
+    void Apply()
+    {
+        if (isLoading) return;
+        working.Language = languageBox.SelectedIndex == 1 ? "th" : "en";
+        working.Theme = (ThemeChoice)themeBox.SelectedIndex;
+        apply(working.Clone());
+    }
+}

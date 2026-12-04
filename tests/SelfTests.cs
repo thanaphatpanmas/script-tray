@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
+
+// Runs without touching the mouse or keyboard: pure logic is asserted, UI is rendered to PNG files in tests\out for inspection.
+static class SelfTests
+{
+    const int OffScreenCoordinate = -20000;
+    const int ShowNoActivate = 4;
+    const int HideWindow = 0;
+    const int LoadTimeoutMilliseconds = 10000;
+
+    static readonly string OutputFolder = Path.Combine("tests", "out");
+    static readonly List<string> Failures = new List<string>();
+    static int checkCount;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr windowHandle, int command);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool PrintWindow(IntPtr windowHandle, IntPtr deviceContext, int flags);
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmFlush();
+
+    const int PrintWindowRenderFullContent = 2;
+
+    // Stands in for scripts\windows\launchers.js: lists fixed entries, and for a run writes the arguments it got to
+    // last-run.json (or fails when the entry is "fail"), so quoting can be checked end to end through Node.
+    const string FakeLauncher = @"
+const { writeFileSync } = require('node:fs');
+const [launcher, action, ...rest] = process.argv.slice(2);
+if (action === '--list') console.log('clean docker\r\nsync & push');
+else if (action === '--list-projects') console.log('alpha\nbeta');
+else if (action === '--list-commands') console.log(rest[0] + '/dev\n' + rest[0] + '/verify\nother/x');
+else if (rest[0] === 'fail' || rest[0] === 'alpha/fail') { console.error('No runnable script for fail.\nsecond line'); process.exitCode = 1; }
+else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]));
+";
+
+    [STAThread]
+    static int Main()
+    {
+        NativeMethods.SetProcessDpiAwarenessContext(new IntPtr(-4));
+        Application.EnableVisualStyles();
+        Directory.CreateDirectory(OutputFolder);
+
+        Run("Settings file", TestSettingsStore);
+        Run("Localisation", TestLocalisation);
+        Run("Launchers", TestLaunchers);
+        Run("Theme", TestTheme);
+        Run("Rendered forms", TestRenderedForms);
+
+        Console.WriteLine();
+        Console.WriteLine("{0} checks, {1} failed", checkCount, Failures.Count);
+        foreach (string failure in Failures) Console.WriteLine("  FAILED: " + failure);
+        return Failures.Count == 0 ? 0 : 1;
+    }
+
+    static void Run(string name, Action test)
+    {
+        Console.WriteLine("== " + name);
+        try
+        {
+            test();
+        }
+        catch (Exception error)
+        {
+            Check(false, name + " threw " + error.GetType().Name + ": " + error.Message);
+        }
+    }
+
+    static void Check(bool condition, string description)
+    {
+        checkCount++;
+        if (!condition) Failures.Add(description);
+        Console.WriteLine("  {0} {1}", condition ? "ok  " : "FAIL", description);
+    }
+
+    static void TestSettingsStore()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "script-tray-test-" + Guid.NewGuid() + ".ini");
+        try
+        {
+            AppSettings defaults = AppSettings.CreateDefault();
+            Check(defaults.ScriptsFolder.EndsWith(@"\Development\Projects\scripts") && defaults.Theme == ThemeChoice.System, "defaults to the Development\\Projects\\scripts checkout and the Windows theme");
+
+            AppSettings settings = AppSettings.CreateDefault();
+            settings.ScriptsFolder = @"D:\Code\scripts=1";
+            settings.Language = "th";
+            settings.Theme = ThemeChoice.Dark;
+            SettingsStore.Save(settings, path);
+            AppSettings loaded = SettingsStore.Load(path);
+            Check(loaded.ScriptsFolder == settings.ScriptsFolder, "keeps a path containing '='");
+            Check(loaded.Language == "th" && loaded.Theme == ThemeChoice.Dark, "round-trips language and theme");
+
+            File.WriteAllLines(path, new[] { "ScriptsFolder=", "Language=fr", "Theme=5", "garbage line", "Unknown=1" });
+            AppSettings repaired = SettingsStore.Load(path);
+            Check(repaired.ScriptsFolder == defaults.ScriptsFolder, "an empty scripts folder falls back to the default");
+            Check(repaired.Language == defaults.Language && repaired.Theme == defaults.Theme, "ignores values that aren't one of the choices");
+            Check(SettingsStore.Load(path + ".missing").ScriptsFolder == defaults.ScriptsFolder, "a missing file yields defaults");
+
+            AppSettings copy = settings.Clone();
+            copy.ScriptsFolder = "elsewhere";
+            Check(settings.ScriptsFolder == @"D:\Code\scripts=1", "Clone is a separate copy");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    static void TestLocalisation()
+    {
+        // Keys go to Loc.T directly or to a helper that calls it (page titles, setting cards), so both forms are collected.
+        var usedKeys = new HashSet<string>();
+        var literals = new HashSet<string>();
+        foreach (string file in Directory.GetFiles("src", "*.cs", SearchOption.AllDirectories))
+        {
+            string source = File.ReadAllText(file);
+            foreach (Match match in Regex.Matches(source, "Loc\\.T\\(\"([^\"]+)\"\\)"))
+                usedKeys.Add(match.Groups[1].Value);
+            foreach (Match match in Regex.Matches(source, "\"([a-z]+\\.[A-Za-z.]+)\""))
+                literals.Add(match.Groups[1].Value);
+        }
+        foreach (Match match in Regex.Matches(File.ReadAllText(Path.Combine("src", "Home", "ScriptsPage.cs")) + File.ReadAllText(Path.Combine("src", "Home", "ProjectsPage.cs")), "base\\(\"([^\"]+)\", \"([^\"]+)\"\\)"))
+        {
+            usedKeys.Add(match.Groups[1].Value);
+            usedKeys.Add(match.Groups[2].Value);
+        }
+
+        var known = new HashSet<string>(Loc.Keys);
+        string[] missing = usedKeys.Where(key => !known.Contains(key)).ToArray();
+        Check(missing.Length == 0, "every key used in code has a translation" + (missing.Length == 0 ? "" : ": " + string.Join(", ", missing)));
+        string[] unused = known.Where(key => !literals.Contains(key)).ToArray();
+        Check(unused.Length == 0, "every translation is used" + (unused.Length == 0 ? "" : ": " + string.Join(", ", unused)));
+
+        Loc.Language = "th";
+        Check(Loc.T("common.on") == "เปิด", "Thai text comes through the compiler intact");
+        Loc.Language = "en";
+        Check(Loc.T("common.on") == "On" && Loc.T("no.such.key") == "no.such.key", "English text, unknown keys echo back");
+    }
+
+    static void TestLaunchers()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "script-tray-test-" + Guid.NewGuid());
+        try
+        {
+            Check(Launchers.FolderProblem(folder) != null && Launchers.FolderProblem(null) != null, "a folder without the launcher is reported");
+            Directory.CreateDirectory(Path.GetDirectoryName(Launchers.ScriptPath(folder)));
+            File.WriteAllText(Launchers.ScriptPath(folder), FakeLauncher);
+            Check(Launchers.FolderProblem(folder) == null, "a folder with scripts\\windows\\launchers.js is accepted");
+
+            Check(Launchers.ListScripts(folder).SequenceEqual(new[] { "clean docker", "sync & push" }), "lists scripts, one per line, with CRLF or LF");
+            Check(Launchers.ListProjects(folder).SequenceEqual(new[] { "alpha", "beta" }), "lists projects");
+            Check(Launchers.ListCommands(folder, "alpha").SequenceEqual(new[] { "dev", "verify" }), "lists a project's command keys without the project prefix, skipping other projects");
+
+            string label = "say \"hi\" \\ end\\ & ^ %PATH% ไทย";
+            Launchers.RunScript(folder, label).Wait();
+            string lastRun = File.ReadAllText(Path.Combine(folder, "last-run.json"));
+            Check(lastRun == "[\"script-runner\",\"--run\",\"say \\\"hi\\\" \\\\ end\\\\ & ^ %PATH% ไทย\"]", "a label with quotes, backslashes, shell characters and Thai reaches Node unchanged: " + lastRun);
+            Launchers.RunCommand(folder, "alpha", "cln:dev").Wait();
+            Check(File.ReadAllText(Path.Combine(folder, "last-run.json")) == "[\"project-launcher\",\"--run-selection\",\"alpha/cln:dev\"]", "a command runs as project/key with --run-selection");
+
+            try
+            {
+                Launchers.RunScript(folder, "fail").Wait();
+                Check(false, "a failing run faults its task");
+            }
+            catch (AggregateException error)
+            {
+                Exception inner = error.GetBaseException();
+                Check(inner is InvalidOperationException && inner.Message.StartsWith("No runnable script for fail."), "a failing run carries the launcher's error text: " + inner.Message);
+            }
+
+            string missingFolder = folder + "-missing";
+            try
+            {
+                Launchers.ListScripts(missingFolder);
+                Check(false, "listing from a folder without the launcher throws");
+            }
+            catch (InvalidOperationException error)
+            {
+                Check(error.Message.Contains(missingFolder), "listing from a folder without the launcher names the folder");
+            }
+
+            Check(Launchers.QuoteArgument("plain") == "\"plain\"" && Launchers.QuoteArgument("") == "\"\"" && Launchers.QuoteArgument("a\\") == "\"a\\\\\"", "quotes plain, empty and trailing-backslash arguments");
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+    }
+
+    static void TestTheme()
+    {
+        byte[] palette = new byte[32];
+        for (int index = 0; index < 8; index++) { palette[index * 4] = (byte)(index * 10); palette[index * 4 + 1] = 1; palette[index * 4 + 2] = 2; }
+        Check(Theme.AccentFromPalette(palette, true).R == 10 && Theme.AccentFromPalette(palette, false).R == 40, "dark uses a light accent shade, light uses a dark one");
+        Check(Theme.AccentFromPalette(null, false).ToArgb() != 0, "falls back to a default accent");
+        string[] glyphs = typeof(Glyphs).GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.IsLiteral).Select(field => (string)field.GetValue(null)).ToArray();
+        Check(glyphs.All(glyph => glyph.Length == 1 && glyph[0] >= '\uE000' && glyph[0] <= '\uF8FF'), "every glyph is a single icon-font code point");
+        using (var button = new ThemedButton())
+            Check(Theme.HandCursor.Handle == NativeMethods.LoadCursor(IntPtr.Zero, (IntPtr)NativeMethods.IdcHand) && Theme.HandCursor.Handle != Cursors.Hand.Handle && button.Cursor == Theme.HandCursor,
+                "controls point with Windows' own hand, which follows the display scale, not WinForms' 32 px one");
+    }
+
+    static void TestRenderedForms()
+    {
+        AppSettings settings = AppSettings.CreateDefault();
+        foreach (bool isDark in new[] { false, true })
+        {
+            Theme.Override(isDark);
+            string theme = isDark ? "dark" : "light";
+            foreach (string language in new[] { "en", "th" })
+            {
+                Loc.Language = language;
+                using (var home = new HomeForm(new FakeHomeHost(settings, false)))
+                {
+                    foreach (HomePage page in Enum.GetValues(typeof(HomePage)))
+                    {
+                        home.ShowPage(page);
+                        WaitUntilLoaded(home);
+                        RenderForm(home, "home-" + page.ToString().ToLowerInvariant() + "-" + language + "-" + theme);
+                    }
+                }
+                using (ContextMenuStrip scriptsMenu = BuildTrayLikeMenu(new[] { "clean docker", "sync repos", "upgrade-tools" }, Glyphs.Play))
+                    RenderMenu(scriptsMenu, "menu-scripts-" + language + "-" + theme);
+                using (ContextMenuStrip projectsMenu = BuildTrayLikeMenu(new[] { "boilerplates", "vscu" }, Glyphs.Folder))
+                    RenderMenu(projectsMenu, "menu-projects-" + language + "-" + theme);
+            }
+        }
+        Theme.Override(false);
+        Loc.Language = "en";
+
+        using (var home = new HomeForm(new FakeHomeHost(settings, true)))
+        {
+            WaitUntilLoaded(home);
+            var page = (LauncherPage)home.CurrentView;
+            Check(!page.IsLoading && !page.Controls.OfType<TileGrid>().Any(), "a failed read shows the error instead of tiles (see home-scripts-error.png)");
+            RenderForm(home, "home-scripts-error");
+            home.ShowPage(HomePage.Projects);
+            WaitUntilLoaded(home);
+            RenderForm(home, "home-projects-error");
+        }
+        using (var home = new HomeForm(new FakeHomeHost(settings, false)))
+        {
+            WaitUntilLoaded(home);
+            Check(((LauncherPage)home.CurrentView).Controls.OfType<TileGrid>().Single().Controls.Count == 3, "the Scripts page has a tile per script");
+            home.ShowPage(HomePage.Projects);
+            WaitUntilLoaded(home);
+            Check(((LauncherPage)home.CurrentView).Controls.OfType<TileGrid>().Count() == 2, "the Projects page has a tile group per project");
+        }
+
+        using (Icon scripts = TrayIcons.CreateScripts())
+        using (Icon projects = TrayIcons.CreateProjects())
+        {
+            SaveEnlarged(scripts.ToBitmap(), "tray-scripts");
+            SaveEnlarged(projects.ToBitmap(), "tray-projects");
+        }
+        Check(true, "forms rendered to " + OutputFolder);
+    }
+
+    // The Scripts and Projects pages read their lists in the background; pump messages until the result is shown.
+    static void WaitUntilLoaded(HomeForm home)
+    {
+        var page = home.CurrentView as LauncherPage;
+        if (page == null) return;
+        var clock = Stopwatch.StartNew();
+        while (page.IsLoading && clock.ElapsedMilliseconds < LoadTimeoutMilliseconds)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        Check(!page.IsLoading, home.CurrentPage + " page finished loading");
+    }
+
+    static void RenderMenu(ContextMenuStrip menu, string name)
+    {
+        menu.Show(new Point(OffScreenCoordinate, OffScreenCoordinate));
+        Application.DoEvents();
+        using (var bitmap = new Bitmap(menu.Width, menu.Height))
+        {
+            menu.DrawToBitmap(bitmap, new Rectangle(0, 0, menu.Width, menu.Height));
+            bitmap.Save(Path.Combine(OutputFolder, name + ".png"));
+        }
+        menu.Close();
+    }
+
+    // Same items and styling as a tray menu, without starting the tray context.
+    static ContextMenuStrip BuildTrayLikeMenu(string[] entries, string glyph)
+    {
+        ContextMenuStrip menu = ThemedMenu.Create();
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.open"), Glyphs.CommandPrompt, null).Font = Theme.BodyStrong;
+        menu.Items.Add(new ToolStripSeparator());
+        foreach (string entry in entries)
+            ThemedMenu.AddItem(menu.Items, entry, glyph, null);
+        menu.Items.Add(new ToolStripSeparator());
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.settings"), Glyphs.Settings, null);
+        menu.Items.Add(new ToolStripSeparator());
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, null);
+        return menu;
+    }
+
+    class FakeHomeHost : IHomeHost
+    {
+        readonly AppSettings settings;
+        readonly bool fails;
+        public FakeHomeHost(AppSettings settings, bool fails) { this.settings = settings; this.fails = fails; }
+        public AppSettings Settings { get { return settings; } }
+        public string[] ListScripts() { ThrowIfFailing(); return new[] { "clean docker", "sync repos", "upgrade-tools" }; }
+        public string[] ListProjects() { ThrowIfFailing(); return new[] { "boilerplates", "vscu" }; }
+        public string[] ListCommands(string project) { return project == "vscu" ? new[] { "cln:dev", "srv:dev", "verify", "fix" } : new[] { "bmk:cln:dev", "bmk:srv:dev" }; }
+        public void RunScript(string label) { }
+        public void RunCommand(string project, string key) { }
+        public void ApplySettings(AppSettings changed) { }
+
+        void ThrowIfFailing()
+        {
+            if (fails) throw new InvalidOperationException(string.Format(Loc.T("launcher.notFound"), @"C:\missing\scripts"));
+        }
+    }
+
+    static void RenderForm(Form form, string name)
+    {
+        // Child controls only paint once the window is shown, so it is shown far off-screen without activation.
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(OffScreenCoordinate, OffScreenCoordinate);
+        form.CreateControl();
+        ShowWindow(form.Handle, ShowNoActivate);
+        Application.DoEvents();
+        form.PerformLayout();
+        form.Refresh();
+        // PrintWindow reads what DWM has composed, so wait for it to catch up with the paint.
+        DwmFlush();
+        DwmFlush();
+        using (var bitmap = new Bitmap(form.Width, form.Height))
+        {
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                IntPtr deviceContext = graphics.GetHdc();
+                PrintWindow(form.Handle, deviceContext, PrintWindowRenderFullContent);
+                graphics.ReleaseHdc(deviceContext);
+
+                // Off-screen, DWM leaves some child windows unpainted (white) in what PrintWindow returns, while
+                // DrawToBitmap paints every control but draws a classic frame; the client area comes from DrawToBitmap.
+                using (var controls = new Bitmap(form.Width, form.Height))
+                {
+                    form.DrawToBitmap(controls, new Rectangle(0, 0, form.Width, form.Height));
+                    Point screenClient = form.PointToScreen(Point.Empty);
+                    var client = new Rectangle(screenClient.X - form.Left, screenClient.Y - form.Top, form.ClientSize.Width, form.ClientSize.Height);
+                    graphics.DrawImage(controls, client, client, GraphicsUnit.Pixel);
+                }
+            }
+            bitmap.Save(Path.Combine(OutputFolder, name + ".png"));
+        }
+        ShowWindow(form.Handle, HideWindow);
+    }
+
+    static void SaveEnlarged(Bitmap icon, string name)
+    {
+        using (var enlarged = new Bitmap(icon.Width * 8, icon.Height * 8))
+        using (Graphics graphics = Graphics.FromImage(enlarged))
+        {
+            graphics.Clear(Color.DimGray);
+            graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+            graphics.DrawImage(icon, 0, 0, enlarged.Width, enlarged.Height);
+            enlarged.Save(Path.Combine(OutputFolder, name + ".png"));
+        }
+    }
+}
