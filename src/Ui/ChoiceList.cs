@@ -29,12 +29,18 @@ class ChoiceList : ListBox
     public bool ShowsChecks { get; set; }
 
     public HashSet<string> CheckedItems { get { return checkedItems; } }
+    public Func<object, string> KeyForItem { get; set; }
 
     public void ToggleChecked(int index)
     {
-        string item = (string)Items[index];
+        string item = ItemKey(Items[index]);
         if (!checkedItems.Remove(item)) checkedItems.Add(item);
         Invalidate(GetItemRectangle(index));
+    }
+
+    string ItemKey(object item)
+    {
+        return KeyForItem == null ? item.ToString() : KeyForItem(item);
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -64,13 +70,13 @@ class ChoiceList : ListBox
             Theme.FillRounded(graphics, new Rectangle(row.X + inset, row.Y + inset, row.Width - 2 * inset, row.Height - 2 * inset), DisplayScale.Scale(4), Theme.SubtleHover, Color.Empty);
         }
 
-        string item = (string)Items[e.Index];
+        object item = Items[e.Index];
         int textLeft = row.X + DisplayScale.Scale(RowPadding);
         if (ShowsChecks)
         {
             int size = DisplayScale.Scale(CheckSize);
             var box = new Rectangle(textLeft, row.Y + (row.Height - size) / 2, size, size);
-            if (checkedItems.Contains(item))
+            if (checkedItems.Contains(ItemKey(item)))
             {
                 Theme.FillRounded(graphics, box, DisplayScale.Scale(4), Theme.Accent, Theme.Accent);
                 Theme.DrawGlyph(graphics, Glyphs.CheckMark, 9f, box, Theme.OnAccent);
@@ -81,7 +87,7 @@ class ChoiceList : ListBox
             }
             textLeft = box.Right + DisplayScale.Scale(RowPadding);
         }
-        TextRenderer.DrawText(graphics, item, Font, new Rectangle(textLeft, row.Y, row.Right - textLeft - DisplayScale.Scale(RowPadding), row.Height), ForeColor,
+        TextRenderer.DrawText(graphics, item.ToString(), Font, new Rectangle(textLeft, row.Y, row.Right - textLeft - DisplayScale.Scale(RowPadding), row.Height), ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 }

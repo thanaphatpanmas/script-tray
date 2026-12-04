@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
@@ -26,15 +27,24 @@ class ChooseFromListDialog : ThemedForm
     readonly Panel footer = new Panel();
     readonly ThemedButton runButton = new ThemedButton { Look = ButtonLook.Accent };
     readonly ThemedButton cancelButton = new ThemedButton();
+    readonly LocalCatalog catalog;
+    readonly ThemedButton firstPage;
+    readonly ThemedButton nextPage;
+    readonly Timer searchTimer = new Timer { Interval = 150 };
+    readonly Dictionary<string, LocalEntry> selectedLocal = new Dictionary<string, LocalEntry>();
+    LocalEntry localProject;
+    string nextKey;
+    bool resettingSearch;
 
     string[] entries = new string[0];
     Action<string[]> chosen;
     int step;
 
-    public ChooseFromListDialog(IHomeHost host, bool isProjects)
+    public ChooseFromListDialog(IHomeHost host, bool isProjects, Action openHome = null)
     {
         this.host = host;
         this.isProjects = isProjects;
+        catalog = host.LocalCatalog;
         Text = Loc.T(isProjects ? "tray.projects" : "tray.scripts");
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -43,7 +53,20 @@ class ChooseFromListDialog : ThemedForm
         ClientSize = new Size(DisplayScale.Scale(DialogWidth), DisplayScale.Scale(DialogHeight));
         Padding = new Padding(DisplayScale.Scale(EdgeMargin));
         BuildLayout();
-        if (isProjects) ShowProjects();
+        if (catalog != null)
+        {
+            list.KeyForItem = item => ((LocalEntry)item).Id;
+            searchBox.MaxLength = 160;
+            firstPage = LocalEntriesPage.Button(Loc.T("local.firstPage"), delegate { LoadLocalPage(null); }, ButtonLook.Subtle);
+            nextPage = LocalEntriesPage.Button(Loc.T("local.nextPage"), delegate { LoadLocalPage(nextKey); }, ButtonLook.Subtle);
+            var navigation = LocalEntriesPage.Buttons(firstPage, nextPage);
+            if (openHome != null) navigation.Controls.Add(LocalEntriesPage.Button(Loc.T("menu.open"), openHome, ButtonLook.Subtle));
+            navigation.Dock = DockStyle.Bottom;
+            Controls.Add(navigation);
+            searchTimer.Tick += delegate { LoadLocalPage(null); };
+            ShowLocalStep(null);
+        }
+        else if (isProjects) ShowProjects();
         else ShowStep(Loc.T("picker.selectScript"), Text, host.ListScripts, false, labels => Finish(delegate { host.RunScript(labels[0]); }), null);
     }
 
@@ -65,6 +88,21 @@ class ChooseFromListDialog : ThemedForm
     public void ActivateItem(int index)
     {
         if (index < 0 || index >= list.Items.Count) return;
+        if (catalog != null)
+        {
+            var entry = (LocalEntry)list.Items[index];
+            if (entry.Kind == EntryKind.Project)
+                BeginInvoke(new Action(delegate { ShowLocalStep(entry); }));
+            else if (entry.Kind == EntryKind.Script)
+                RunLocal(new[] { entry.Id });
+            else if (selectedLocal.Remove(entry.Id) || selectedLocal.Count < LocalCatalog.PageSize)
+            {
+                if (!list.CheckedItems.Contains(entry.Id)) selectedLocal.Add(entry.Id, entry);
+                list.ToggleChecked(index);
+                UpdateRunButton();
+            }
+            return;
+        }
         if (list.ShowsChecks)
         {
             list.ToggleChecked(index);
@@ -77,8 +115,70 @@ class ChooseFromListDialog : ThemedForm
     // Runs the ticked commands, in the order of the list.
     public void RunChecked()
     {
+        if (catalog != null)
+        {
+            if (selectedLocal.Count > 0) RunLocal(selectedLocal.Values.OrderBy(entry => entry.SortKey, StringComparer.Ordinal).Select(entry => entry.Id).ToArray());
+            return;
+        }
         string[] picked = entries.Where(list.CheckedItems.Contains).ToArray();
         if (picked.Length > 0) chosen(picked);
+    }
+
+    void RunLocal(string[] ids)
+    {
+        Finish(delegate { host.RunLocal(ids, isProjects); });
+    }
+
+    void ShowLocalStep(LocalEntry project)
+    {
+        localProject = project;
+        list.ShowsChecks = project != null;
+        list.CheckedItems.Clear();
+        selectedLocal.Clear();
+        backButton.Visible = project != null;
+        backButton.Tag = project == null ? null : new Action(delegate { ShowLocalStep(null); });
+        footer.Visible = project != null;
+        prompt.Text = project != null ? Loc.T("picker.selectCommands")
+            : isProjects ? Loc.T("picker.selectProject") : Loc.T("picker.selectScript");
+        caption.Text = project == null ? Text : project.Name;
+        resettingSearch = true;
+        searchBox.Text = "";
+        resettingSearch = false;
+        UpdateRunButton();
+        LoadLocalPage(null);
+        if (Visible) searchBox.Focus();
+    }
+
+    void LoadLocalPage(string after)
+    {
+        searchTimer.Stop();
+        int request = ++step;
+        string search = searchBox.Text;
+        string parent = localProject == null ? null : localProject.Id;
+        EntryKind kind = parent != null ? EntryKind.Command : isProjects ? EntryKind.Project : EntryKind.Script;
+        firstPage.Visible = after != null;
+        nextPage.Visible = false;
+        IsLoading = true;
+        ShowStatus(Loc.T("home.loading"), Theme.SecondaryText);
+        Task.Factory.StartNew(() => catalog.List(kind, parent, search, after)).ContinueWith(task =>
+        {
+            if (IsDisposed || request != step) return;
+            IsLoading = false;
+            if (task.IsFaulted)
+            {
+                ShowStatus(task.Exception.GetBaseException().Message, Theme.Danger);
+                return;
+            }
+            LocalEntry[] page = task.Result;
+            if (page.Length == 0)
+            {
+                ShowStatus(search.Trim().Length == 0 ? Loc.T("home.empty") : string.Format(Loc.T("home.noMatches"), search.Trim()), Theme.SecondaryText);
+                return;
+            }
+            SetItems(page.Take(LocalCatalog.PageSize).ToArray());
+            nextKey = page.Length > LocalCatalog.PageSize ? page[LocalCatalog.PageSize - 1].SortKey : null;
+            nextPage.Visible = nextKey != null;
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     public void ShowCommands(string project)
@@ -145,6 +245,11 @@ class ChooseFromListDialog : ThemedForm
             ShowStatus(string.Format(Loc.T("home.noMatches"), searchBox.Text.Trim()), Theme.SecondaryText);
             return;
         }
+        SetItems(matches);
+    }
+
+    void SetItems(object[] matches)
+    {
         list.BeginUpdate();
         list.Items.Clear();
         list.Items.AddRange(matches);
@@ -176,9 +281,16 @@ class ChooseFromListDialog : ThemedForm
         searchBox.Focus();
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) searchTimer.Dispose();
+        base.Dispose(disposing);
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (ActiveControl is ThemedButton && (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)) return;
         switch (e.KeyCode)
         {
             case Keys.Escape:
@@ -192,7 +304,11 @@ class ChooseFromListDialog : ThemedForm
                 break;
             case Keys.Enter:
                 if (list.ShowsChecks && list.CheckedItems.Count > 0) RunChecked();
-                else if (list.ShowsChecks && list.Visible && list.SelectedIndex >= 0) chosen(new[] { (string)list.SelectedItem });
+                else if (list.ShowsChecks && list.Visible && list.SelectedIndex >= 0)
+                {
+                    if (catalog == null) chosen(new[] { (string)list.SelectedItem });
+                    else RunLocal(new[] { ((LocalEntry)list.SelectedItem).Id });
+                }
                 else if (list.Visible) ActivateItem(list.SelectedIndex);
                 break;
             case Keys.Space:
@@ -253,7 +369,20 @@ class ChooseFromListDialog : ThemedForm
         Controls.Add(new Panel { Dock = DockStyle.Top, Height = gap });
         var searchFrame = new InputFrame(searchBox) { Dock = DockStyle.Top };
         searchBox.HandleCreated += delegate { NativeMethods.SendMessage(searchBox.Handle, NativeMethods.EmSetCueBanner, (IntPtr)1, Loc.T("picker.search")); };
-        searchBox.TextChanged += delegate { ShowMatches(); };
+        searchBox.TextChanged += delegate
+        {
+            if (catalog == null) ShowMatches();
+            else if (!resettingSearch)
+            {
+                step++;
+                IsLoading = true;
+                nextPage.Visible = false;
+                firstPage.Visible = false;
+                ShowStatus(Loc.T("home.loading"), Theme.SecondaryText);
+                searchTimer.Stop();
+                searchTimer.Start();
+            }
+        };
         Controls.Add(searchFrame);
         Controls.Add(new Panel { Dock = DockStyle.Top, Height = DisplayScale.Scale(12) });
 

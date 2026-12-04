@@ -12,6 +12,7 @@ class SettingsPage : StackPanel
     bool isLoading;
 
     readonly ThemedButton browseButton = new ThemedButton();
+    readonly ThemedButton disconnectButton = new ThemedButton();
     readonly ThemedComboBox languageBox = new ThemedComboBox();
     readonly ThemedComboBox themeBox = new ThemedComboBox();
     readonly ThemedComboBox leftClickBox = new ThemedComboBox();
@@ -20,7 +21,7 @@ class SettingsPage : StackPanel
     readonly IconPicker projectsIconPicker = new IconPicker();
     SettingCard folderCard;
 
-    public SettingsPage(AppSettings current, Action<AppSettings> apply)
+    public SettingsPage(AppSettings current, Action<AppSettings> apply, Action checkForUpdates)
     {
         working = current.Clone();
         this.apply = apply;
@@ -31,7 +32,7 @@ class SettingsPage : StackPanel
         Controls.Add(TextLabels.Title(Loc.T("settings.title")));
         AddGeneralSection();
         AddTrayIconsSection();
-        AddAboutSection();
+        AddAboutSection(checkForUpdates);
         LoadValues();
         isLoading = false;
     }
@@ -43,7 +44,22 @@ class SettingsPage : StackPanel
         browseButton.Text = Loc.T("settings.browse");
         browseButton.Size = browseButton.GetPreferredSize(System.Drawing.Size.Empty);
         browseButton.Click += delegate { BrowseForFolder(); };
-        folderCard = AddCard(Glyphs.Folder, "settings.scriptsFolder", working.ScriptsFolder, browseButton);
+        disconnectButton.Text = Loc.T("local.disconnect");
+        disconnectButton.Size = disconnectButton.GetPreferredSize(System.Drawing.Size.Empty);
+        disconnectButton.Click += delegate
+        {
+            working.ScriptsFolder = "";
+            ShowScriptsFolder();
+            Apply();
+        };
+        var folderButtons = new FlowLayoutPanel
+        {
+            Height = DisplayScale.Scale(42),
+            Width = browseButton.Width + disconnectButton.Width + browseButton.Margin.Horizontal + disconnectButton.Margin.Horizontal,
+            WrapContents = false
+        };
+        folderButtons.Controls.AddRange(new Control[] { browseButton, disconnectButton });
+        folderCard = AddCard(Glyphs.Folder, "settings.scriptsFolder", null, folderButtons);
         folderCard.IsDescriptionPath = true;
 
         languageBox.Items.AddRange(new object[] { "English", "ไทย" });
@@ -71,10 +87,13 @@ class SettingsPage : StackPanel
         projectsIconPicker.SelectionChanged += Apply;
     }
 
-    void AddAboutSection()
+    void AddAboutSection(Action checkForUpdates)
     {
         Controls.Add(TextLabels.Section(Loc.T("settings.about")));
-        Controls.Add(new SettingCard(Glyphs.Info, AppInfo.Name + " " + AppInfo.Version, Loc.T("settings.aboutDescription"), null));
+        var update = new ThemedButton { Text = Loc.T("menu.checkUpdates") };
+        update.Size = update.GetPreferredSize(System.Drawing.Size.Empty);
+        update.Click += delegate { checkForUpdates(); };
+        Controls.Add(new SettingCard(Glyphs.Info, AppInfo.Name + " " + AppInfo.Version, Loc.T("settings.aboutDescription"), update));
     }
 
     SettingCard AddCard(string glyph, string titleKey, string description, Control editor)
@@ -98,14 +117,32 @@ class SettingsPage : StackPanel
         leftClickBox.SelectedIndex = (int)working.LeftClick;
         scriptsIconPicker.Selected = working.ScriptsIcon;
         projectsIconPicker.Selected = working.ProjectsIcon;
-        string problem = Launchers.FolderProblem(working.ScriptsFolder);
-        if (problem != null) folderCard.ShowError(problem);
+        ShowScriptsFolder();
+    }
+
+    void ShowScriptsFolder()
+    {
+        bool connected = working.ScriptsFolder.Length > 0;
+        disconnectButton.Visible = connected;
+        folderCard.Description = connected ? working.ScriptsFolder : Loc.T("local.usingLocal");
+        folderCard.IsDescriptionPath = connected;
+        if (connected)
+        {
+            string problem = Launchers.FolderProblem(working.ScriptsFolder);
+            if (problem != null) folderCard.ShowError(problem);
+        }
     }
 
     // A folder without the launcher is shown on the card and not applied.
     void BrowseForFolder()
     {
-        using (var dialog = new FolderBrowserDialog { Description = Loc.T("settings.browseDescription"), SelectedPath = working.ScriptsFolder })
+        string suggestion = working.ScriptsFolder;
+        if (suggestion.Length == 0)
+        {
+            string oldDefault = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Development", "Projects", "scripts");
+            if (System.IO.Directory.Exists(oldDefault)) suggestion = oldDefault;
+        }
+        using (var dialog = new FolderBrowserDialog { Description = Loc.T("settings.browseDescription"), SelectedPath = suggestion })
         {
             if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
             string problem = Launchers.FolderProblem(dialog.SelectedPath);
@@ -115,7 +152,7 @@ class SettingsPage : StackPanel
                 return;
             }
             working.ScriptsFolder = dialog.SelectedPath;
-            folderCard.Description = dialog.SelectedPath;
+            ShowScriptsFolder();
             Apply();
         }
     }

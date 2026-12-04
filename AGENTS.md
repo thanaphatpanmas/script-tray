@@ -2,7 +2,7 @@
 
 > **Last updated:** 2026-12-04
 
-Script Tray puts the scripts repository's Script Runner and Project Launcher in the Windows notification area: two icons whose menus run an entry in Windows Terminal. A WinForms app in C# 5 on .NET Framework 4.x, compiled by the `csc.exe` that ships with Windows; there is no package manager and nothing to install to build it. It is for personal use and not published; an Inno Setup installer built locally puts it in Program Files. Run commands from the repository root in PowerShell.
+Script Tray puts Script Runner and Project Launcher in the Windows notification area. It runs entries you save in the app or read from a connected scripts repository. It is a WinForms app in C# 5 on .NET Framework 4.x, compiled by the `csc.exe` that ships with Windows. GitHub Releases distributes the portable exe and an Inno Setup installer. Run commands from the repository root in PowerShell.
 
 Script Tray is built on the same base as [Snapshot](../snapshot) and [Display Control](../display-control) (window chrome, controls, display scaling, design rules). Its `Ui/` files, `Common/DisplayScale.cs` and `DESIGN.md` were copied from Snapshot, but it is not part of their shared-code check; see [Directory placement patterns](ARCHITECTURE.md#directory-placement-patterns).
 
@@ -18,6 +18,7 @@ Each topic has one authoritative source. Read the relevant source before changin
 | [docs/overview.md](docs/overview.md) | Thai reader summary of `AGENTS.md` and `ARCHITECTURE.md`; not a source of truth |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version, for the user |
 | [PRIVACY.md](PRIVACY.md) | What the app stores and runs; must change with any new file, registry value or process |
+| [RELEASING.md](RELEASING.md) | Versioning, building release packages and publishing to GitHub |
 | [README.md](README.md) | Build and use; links to the sources above and is not a source of truth |
 
 These documents define the target standard. Existing code does not override a requirement: if code conflicts with a document, point out the discrepancy rather than weakening the rule to match the code. When documents disagree, follow the owning source and correct the duplicate within the task's scope.

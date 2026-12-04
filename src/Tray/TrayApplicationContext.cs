@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,11 +20,13 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
 
     readonly NotifyIcon scriptsIcon = new NotifyIcon();
     readonly NotifyIcon projectsIcon = new NotifyIcon();
+    readonly LocalCatalog catalog = new LocalCatalog(AppInfo.CatalogPath);
     readonly Dictionary<NotifyIcon, ContextMenuStrip> entryMenus = new Dictionary<NotifyIcon, ContextMenuStrip>();
     AppSettings settings;
     HomeForm home;
     ChooseFromListDialog picker;
     bool hasExplainedTray;
+    bool checkingForUpdates;
 
     public TrayApplicationContext(bool showHome)
     {
@@ -41,6 +45,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
     }
 
     public AppSettings Settings { get { return settings; } }
+    public LocalCatalog LocalCatalog { get { return settings.ScriptsFolder.Length == 0 ? catalog : null; } }
 
     protected override void ExitThreadCore()
     {
@@ -95,6 +100,8 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         form.Bounds = new Rectangle(bounds.Location, new Size((int)(bounds.Width * ratio), (int)(bounds.Height * ratio)));
         if (old.WindowState == FormWindowState.Maximized) form.WindowState = FormWindowState.Maximized;
         form.ShowPage(old.CurrentPage);
+        var localPage = old.CurrentView as LocalEntriesPage;
+        if (localPage != null && localPage.Project != null) form.ShowLocalProject(localPage.Project);
         form.Show();
         old.Close();
         form.Activate();
@@ -173,6 +180,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         ThemedMenu.AddItem(items, Loc.T("menu.open"), Glyphs.CommandPrompt, delegate { ShowHome(null); }).Font = Theme.BodyStrong;
         items.Add(new ToolStripSeparator());
         ThemedMenu.AddItem(items, Loc.T("menu.settings"), Glyphs.Settings, delegate { ShowHome(HomePage.Settings); });
+        ThemedMenu.AddItem(items, Loc.T("menu.checkUpdates"), Glyphs.Info, delegate { CheckForUpdates(); });
         items.Add(new ToolStripSeparator());
         ThemedMenu.AddItem(items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
     }
@@ -202,7 +210,11 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
             picker.Close();
         }
         DisplayScale.UseDisplayAt(Cursor.Position); // centred on the display with the pointer
-        var dialog = new ChooseFromListDialog(this, isProjects);
+        var dialog = new ChooseFromListDialog(this, isProjects, delegate
+        {
+            ClosePicker();
+            ShowHome(isProjects ? HomePage.Projects : HomePage.Scripts);
+        });
         picker = dialog;
         dialog.FormClosed += delegate { if (picker == dialog) picker = null; };
         dialog.ScaleChanged += delegate { dialog.Close(); };
@@ -232,12 +244,22 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
 
     void FillScriptsMenu(ToolStripItemCollection items)
     {
+        if (LocalCatalog != null)
+        {
+            FillLocalMenu(items, EntryKind.Script, null);
+            return;
+        }
         foreach (string label in ReadList(items, delegate { return ListScripts(); }))
             ThemedMenu.AddItem(items, MenuText(label), Glyphs.Play, delegate { RunScript(label); });
     }
 
     void FillProjectsMenu(ToolStripItemCollection items)
     {
+        if (LocalCatalog != null)
+        {
+            FillLocalMenu(items, EntryKind.Project, null);
+            return;
+        }
         foreach (string project in ReadList(items, delegate { return ListProjects(); }))
         {
             ToolStripMenuItem projectItem = ThemedMenu.AddItem(items, MenuText(project), Glyphs.Folder, null);
@@ -252,6 +274,50 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
                 foreach (string key in ReadList(projectItem.DropDownItems, delegate { return ListCommands(project); }))
                     ThemedMenu.AddItem(projectItem.DropDownItems, MenuText(key), Glyphs.Play, delegate { RunCommand(project, key); });
             };
+        }
+    }
+
+    void FillLocalMenu(ToolStripItemCollection items, EntryKind kind, LocalEntry parent)
+    {
+        LocalEntry[] page;
+        try
+        {
+            page = catalog.List(kind, parent == null ? null : parent.Id, "", null);
+        }
+        catch (InvalidOperationException error)
+        {
+            AddNote(items, error.Message);
+            return;
+        }
+        foreach (LocalEntry entry in page.Take(LocalCatalog.PageSize))
+        {
+            if (kind != EntryKind.Project)
+            {
+                ThemedMenu.AddItem(items, MenuText(entry.Name), Glyphs.Play, delegate { RunLocal(new[] { entry.Id }, kind == EntryKind.Command); });
+                continue;
+            }
+            var item = ThemedMenu.AddItem(items, MenuText(entry.Name), Glyphs.Folder, null);
+            AddNote(item.DropDownItems, Loc.T("menu.loading"));
+            bool filled = false;
+            item.DropDownOpening += delegate
+            {
+                if (filled) return;
+                filled = true;
+                ClearItems(item.DropDownItems);
+                FillLocalMenu(item.DropDownItems, EntryKind.Command, entry);
+            };
+        }
+        if (page.Length == 0 || page.Length > LocalCatalog.PageSize)
+        {
+            bool empty = page.Length == 0;
+            string label = empty ? LocalEntriesPage.AddLabel(kind) : Loc.T("local.seeAll");
+            ThemedMenu.AddItem(items, MenuText(label), null, delegate
+            {
+                ShowHome(null);
+                if (parent != null) home.ShowLocalProject(parent);
+                else home.ShowPage(kind == EntryKind.Script ? HomePage.Scripts : HomePage.Projects);
+                if (empty) home.BeginInvoke(new Action(((LocalEntriesPage)home.CurrentView).AddEntry));
+            });
         }
     }
 
@@ -318,6 +384,63 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         ReportFailure(projectsIcon, Launchers.RunCommands(settings.ScriptsFolder, project, keys));
     }
 
+    public void RunLocal(string[] ids, bool isProject)
+    {
+        ReportFailure(isProject ? projectsIcon : scriptsIcon, Task.Factory.StartNew(delegate
+        {
+            var actions = ids.Select(catalog.Get).Select(entry =>
+                LocalRun.Prepare(entry, entry.Kind == EntryKind.Command ? catalog.Get(entry.ParentId) : null, true)).ToArray();
+            foreach (var action in actions) LocalRun.Start(action);
+        }));
+    }
+
+    public void RunDemo()
+    {
+        ReportFailure(scriptsIcon, Task.Factory.StartNew(LocalRun.Demo));
+    }
+
+    public void CheckForUpdates()
+    {
+        if (checkingForUpdates) return;
+        checkingForUpdates = true;
+        Task.Factory.StartNew(() => UpdateChecker.FetchLatest()).ContinueWith(task =>
+        {
+            checkingForUpdates = false;
+            if (task.IsFaulted)
+            {
+                ShowNotification(scriptsIcon, Loc.T("update.failed"), task.Exception.GetBaseException().Message);
+                return;
+            }
+            var release = task.Result;
+            if (release == null || !UpdateChecker.IsNewerThanCurrent(release))
+            {
+                string message = release == null ? Loc.T("update.unavailable") : string.Format(Loc.T("update.upToDate"), AppInfo.Version);
+                ShowNotification(scriptsIcon, AppInfo.Name, message);
+                return;
+            }
+            bool canInstall = UpdateInstaller.CanInstall && release.InstallerUrl != null;
+            string question = string.Format(Loc.T(canInstall ? "update.availableInstall" : "update.available"), release.Version, AppInfo.Version);
+            if (MessageBox.Show(home, question, AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            if (!canInstall)
+            {
+                ReportFailure(scriptsIcon, Task.Factory.StartNew(delegate
+                {
+                    using (Process.Start(new ProcessStartInfo(release.PageUrl) { UseShellExecute = true })) { }
+                }));
+                return;
+            }
+            checkingForUpdates = true;
+            ShowNotification(scriptsIcon, AppInfo.Name, string.Format(Loc.T("update.downloading"), release.Version));
+            Task.Factory.StartNew(() => UpdateInstaller.Launch(UpdateInstaller.Download(release))).ContinueWith(update =>
+            {
+                checkingForUpdates = false;
+                if (update.IsFaulted) ShowNotification(scriptsIcon, Loc.T("update.failed"), update.Exception.GetBaseException().Message);
+                else if (update.Result) ExitThread();
+                else ShowNotification(scriptsIcon, AppInfo.Name, Loc.T("update.cancelled"));
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
     void ReportFailure(NotifyIcon icon, Task run)
     {
         run.ContinueWith(task =>
@@ -336,6 +459,9 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         AppSettings previous = settings;
         settings = changed;
         SaveSettings();
+
+        if (previous.ScriptsFolder != changed.ScriptsFolder)
+            SynchronizationContext.Current.Post(delegate { ClosePicker(); if (home != null) home.RefreshPage(); }, null);
 
         if (previous.ScriptsIcon != changed.ScriptsIcon || previous.ProjectsIcon != changed.ProjectsIcon) UpdateIcons();
         if (previous.Theme != changed.Theme)

@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 // Shown in Explorer → Properties → Details.
 [assembly: AssemblyTitle(AppInfo.Name)]
 [assembly: AssemblyProduct(AppInfo.Name)]

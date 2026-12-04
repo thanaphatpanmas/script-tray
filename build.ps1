@@ -5,7 +5,8 @@ $compiler = Join-Path $framework 'csc.exe'
 $references = @(
     'System.Windows.Forms.dll',
     'System.Drawing.dll',
-    'Microsoft.CSharp.dll'
+    'Microsoft.CSharp.dll',
+    'System.Web.Extensions.dll'
 ) | ForEach-Object { "/reference:$_" }
 
 $sources = @(Get-ChildItem "$PSScriptRoot\src" -Filter *.cs -Recurse)

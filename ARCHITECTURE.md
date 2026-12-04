@@ -2,24 +2,24 @@
 
 > **Last updated:** 2026-12-04
 
-The Windows counterpart of the Script Runner and Project Launcher Apple Shortcuts: two notification-area icons whose menus list what the scripts repository offers and run the chosen entry in Windows Terminal. A manual launch opens Home (Scripts · Projects · Settings). The app is for the author's own use and is not published: there is no release, update check or CI. A locally built installer puts it in Program Files.
+Script Tray puts Script Runner and Project Launcher in the Windows notification area. A manual launch opens Home (Scripts · Projects · Settings). The default source is a local catalog. An existing scripts repository can be connected in Settings. See [Releasing](RELEASING.md) for CI, installer packages and GitHub Releases.
 
 - Language/runtime: C# 5 on .NET Framework 4.x (WinForms), compiled with the `csc.exe` that ships with Windows — nothing to install. C# 6+ syntax (`?.`, `$""`, `=>` members) is unavailable with this compiler.
 - UI: Windows 11 (Fluent) look drawn by the app's own controls in `Ui/`, following the Windows light/dark setting and accent colour. The visual rules shared with the author's other apps are in [DESIGN.md](DESIGN.md).
 - Output: one portable `ScriptTray.exe` (version, icon and manifest embedded) built into the repository root, wrapped by an Inno Setup installer (`dist\ScriptTray-Setup-<version>.exe`) that installs for all users into `C:\Program Files\Script Tray` by default.
-- Runs entries through Node.js: `node <scripts folder>\scripts\windows\launchers.js`, the entry point `script-runner.bat` and `project-launcher.bat` use, so `menu.txt` and `commands.txt` are parsed in one place only.
+- In repository mode, entries run through `node <scripts folder>\scripts\windows\launchers.js`, the same entry point as `script-runner.bat` and `project-launcher.bat`.
 
 ## Features and defaults
 
 | Feature | Where it is implemented |
 | --- | --- |
-| Script Runner menu: one item per entry of `script-runner\menu.txt` that has a Windows script (`launchers.js script-runner --list`), click runs it (`--run <label>`) | `Tray/TrayApplicationContext` + `Common/Launchers` |
-| Project Launcher menu: one sub-menu per project folder (`--list-projects`), its commands read when the sub-menu opens (`--list-commands`), click runs one (`--run-selection <project>/<key>`) | `Tray/TrayApplicationContext` + `Common/Launchers` |
-| Home → Scripts: a tile per entry. Home → Projects: a compact tile per project (`--list-projects` only); opening one shows a tile per command (`--list-commands`) with a way back. Each page has a search box that filters what was read (case-insensitive, anywhere in the name); lists are read in the background | `Home/LauncherPage`, `Home/ScriptsPage`, `Home/ProjectsPage`, `Home/ProjectPage` |
-| Left-click picker, in the steps of the Mac shortcuts' **Choose from List**: Script Runner asks "Select a script to run" and runs it; Project Launcher asks "Select a project", then "Select commands to run" with check boxes, and runs the ticked ones together (`--run-selection <project>/<key> <project>/<key>…`). A frameless window centred on the display with the pointer, with a search box, a back button on the second step and a close button at the top right | `Tray/ChooseFromListDialog`, `Ui/ChoiceList` |
-| Home → Settings: scripts folder (default `%USERPROFILE%\Development\Projects\scripts`), language, App theme, Start when Windows starts, what a left click shows (the centred window, default, or a menu at the pointer), the icon of each tray icon (default `>_` for Script Runner, rocket for Project Launcher) | `Settings/*`, `Ui/LineIcons` |
+| Home → Scripts adds, edits and runs `.ps1`, `.cmd` and `.bat` files. **Run an example** shows the Windows version in a terminal. Home → Projects saves project folders and their Command Prompt commands. Deleting a project removes its saved commands. | `Home/LocalEntriesPage`, `Home/LocalEntryEditor`, `Common/LocalCatalog` and `Common/LocalRun` |
+| Script Runner lists scripts. Project Launcher lists projects and loads their commands when opened. The left-click picker has a search box and can run multiple commands. The menu shows the first page of local entries and **See All…** when there are more. | `Tray/TrayApplicationContext`, `Tray/ChooseFromListDialog`, `Ui/ChoiceList` |
+| In repository mode, the tray and Home use the existing launcher. Scripts, projects and project commands use `--list`, `--list-projects` and `--list-commands`, with `--run` or `--run-selection` for execution. Home searches the names returned by the launcher. | `Common/Launchers`, `Home/LauncherPage`, `Home/ScriptsPage`, `Home/ProjectsPage`, `Home/ProjectPage` |
+| Home → Settings connects or disconnects an existing scripts repository, changes language, theme, startup, left-click action and tray icons. Existing nonempty `ScriptsFolder` values carry forward. | `Settings/*`, `Ui/LineIcons` |
+| **Check for Updates** asks GitHub for the latest version on request. Installed copies can download, verify and run the installer after confirmation. Portable copies can open the release page. | `Tray/UpdateChecker`, `Tray/UpdateInstaller` and the installer |
 
-`launchers.js` opens the Windows Terminal tab (or a Command Prompt window) itself and returns, so a run ends as soon as the window is open. The close rules (`close-on-success`, keep open) are the launcher's.
+Local runs use Windows PowerShell for `.ps1` and Command Prompt for batch files and project commands. They enter Windows Terminal through its app execution alias when available and keep the console open. The connected repository launcher opens its own terminal and decides its close rules.
 
 Errors are shown where they happen: a list that can't be read becomes a greyed-out line in the menu (first line of the launcher's message) or red text on the Home page; a run that fails shows a balloon on the icon it came from. A scripts folder without `scripts\windows\launchers.js` is shown on its Settings card and not applied.
 
@@ -33,7 +33,7 @@ Two icons from one process: **Script Runner** and **Project Launcher**. Each has
 | Right-click | WinForms opens the `NotifyIcon.ContextMenuStrip`: the app menu. |
 | Escape or click outside the menu | Dismisses the menu. |
 
-Two menus per icon, split by button at the author's request: the left-click menu holds only the entries (no app items, so picking stays uncluttered), and the right-click app menu follows DESIGN.md: **Open Script Tray** (BodyStrong) · separator · **Settings…** · separator · **Exit**. Starting `ScriptTray.exe` again also opens Home. The entries are rebuilt in `Opening` on every open (each open starts Node.js once, about a tenth of a second); a project's commands are read once per open, when its sub-menu first opens. Menus are recreated after a theme or language change. Both menus open at the scale of the display with the pointer unless Home is open: the entries are built at it, and the app menu fills itself again (`ThemedMenu.FitToScale`) when the scale has changed.
+The left-click menu shows entries and links into Home when the list is empty or there is another page. The right-click app menu has **Open Script Tray**, **Settings…**, **Check for Updates** and **Exit**. Starting `ScriptTray.exe` again opens Home. Entries are rebuilt in `Opening` on every open. A project's commands are read when its submenu first opens. Menus are recreated after a theme or language change. They use the display scale at the pointer unless Home is open.
 
 Closing Home leaves the icons running, and the first close shows a balloon saying so and how to open it again. Each icon's picture is chosen in Settings from `LineIcons` and redrawn at once when it changes.
 
@@ -49,10 +49,13 @@ flowchart TD
     Tray --> Home["HomeForm<br/>Scripts · Projects · Settings pages"]
     Home -- "IHomeHost" --> Tray
     Home --> Settings["SettingsPage → AppSettings → SettingsStore (settings.ini)"]
-    Tray -- "menu open / click" --> Launchers["Launchers<br/>node launchers.js --list… / --run…"]
-    Home -- "page load / tile click (via IHomeHost)" --> Launchers
+    Home --> Catalog["LocalCatalog → Windows SQLite (entries.db)"]
+    Tray --> Catalog
+    Tray --> Local["LocalRun → Windows PowerShell or Command Prompt"]
+    Local --> Terminal["Windows Terminal tab or Windows console"]
+    Tray -- "connected repository" --> Launchers["Launchers<br/>node launchers.js --list… / --run…"]
     Launchers --> Node["node scripts\windows\launchers.js<br/>(scripts repository)"]
-    Node --> Terminal["Windows Terminal tab or Command Prompt"]
+    Node --> Terminal
 ```
 
 Lists are read synchronously when a menu opens (WinForms needs the items before it shows the menu) and on a worker task for Home pages. Runs always start on a worker task; a failure is posted back to the UI thread as a balloon.
@@ -78,7 +81,11 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   │   ├── NativeMethods.cs            # All user32/shcore/dwmapi/uxtheme P/Invoke declarations
 │   │   ├── DisplayScale.cs             # Live DPI factor of the display windows open on, for sizes written in pixels (copied from Snapshot)
 │   │   ├── Loc.cs                      # English/Thai strings, one row per key so a translation can't be half-missing
-│   │   └── Launchers.cs                # Lists and runs entries through node + launchers.js; argument quoting; readable errors (used by Tray and Home)
+│   │   ├── Launchers.cs                # Lists and runs entries through Node and launchers.js
+│   │   ├── LocalEntry.cs               # Saved script, project or command with a stable ID
+│   │   ├── LocalCatalog.cs             # Entry writes and indexed, paged reads
+│   │   ├── CatalogDatabase.cs          # Parameter binding and statement lifetime through Windows SQLite
+│   │   └── LocalRun.cs                 # Windows terminal and console execution for saved entries
 │   │
 │   ├── Ui/                             # Fluent-style building blocks; copied from Snapshot, no feature logic
 │   │   ├── Theme.cs                    # Light/dark (App theme setting or Windows) + accent, palette, Windows 11 type ramp, DWM title bar/corners, rounded drawing
@@ -104,7 +111,9 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   │   ├── LauncherPage.cs             # Base of the list pages: title, hint, search box, background read, status/error line, tiles
 │   │   ├── ScriptsPage.cs              # A tile per Script Runner entry
 │   │   ├── ProjectsPage.cs             # A compact tile per project; opening one hands over to ProjectPage
-│   │   └── ProjectPage.cs              # One project's commands as tiles, with a back button to the list
+│   │   ├── ProjectPage.cs              # Connected project's commands as tiles
+│   │   ├── LocalEntriesPage.cs         # Saved scripts, projects and commands with paged search and actions
+│   │   └── LocalEntryEditor.cs         # Add, edit and delete saved entries
 │   │
 │   ├── Settings/                       # Everything the user can configure
 │   │   ├── AppSettings.cs              # AppSettings and SettingsStore, the INI reader/writer that repairs bad values
@@ -116,7 +125,9 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   └── Tray/                           # The always-running shell of the app
 │       ├── ChooseFromListDialog.cs     # Left-click picker: the Choose-from-List steps of the Mac shortcuts in a centred frameless window
 │       ├── TrayApplicationContext.cs   # Both tray icons and their menus, owns settings and the Home window, runs entries, applies and saves changes
-│       └── TrayIcons.cs                # Draws the chosen LineIcon at the exact tray size
+│       ├── TrayIcons.cs                # Draws the chosen LineIcon at the exact tray size
+│       ├── UpdateChecker.cs            # Reads latest release metadata from GitHub on request
+│       └── UpdateInstaller.cs          # Downloads, verifies and hands over to the installer
 │
 ├── tests/
 │   └── SelfTests.cs                    # Console harness: asserts logic, runs a fake launchers.js through Node, renders forms to tests/out/*.png; run with `build.ps1 -Test`
@@ -133,7 +144,10 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 ├── docs/
 │   └── overview.md                     # Thai summary of AGENTS.md and ARCHITECTURE.md; not a source of truth
 │
-├── README.md · CHANGELOG.md · PRIVACY.md
+├── .github/workflows/
+│   ├── ci.yml                          # Windows tests, build and render artifacts
+│   └── release.yml                     # Tagged Windows packages and GitHub release
+├── README.md · CHANGELOG.md · PRIVACY.md · RELEASING.md · LICENSE
 ├── AGENTS.md                           # Agent workflow, required reads and verification; CLAUDE.md imports it
 ├── CLAUDE.md                           # @AGENTS.md
 ├── ARCHITECTURE.md                     # Authoritative file-placement and data-footprint rules
@@ -143,7 +157,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 
 **Adding a feature:** put it in the folder that owns its responsibility; create a new folder only when two or more files would share a responsibility no existing folder owns. Anything used by two or more feature folders moves to `Common/`. Every user-visible string goes through `Loc.T` and must exist in both languages (the self-test scans the source and fails otherwise).
 
-**Files copied from Snapshot:** everything in `Ui/` except `Glyphs.cs` and `LineIcons.cs`, `Common/DisplayScale.cs` and `DESIGN.md` were copied unchanged. Script Tray is not part of the shared-code check between Snapshot and Display Control, so later changes there are not copied here automatically; copy a file again by hand when its fix or look is wanted.
+**Files copied from Snapshot:** most of `Ui/`, `Common/DisplayScale.cs` and `DESIGN.md` come from Snapshot. `ChoiceList.cs` handles this app's picker. Script Tray is outside the shared-code check between Snapshot and Display Control.
 
 ## Runtime footprint
 
@@ -156,6 +170,7 @@ Where the tool reads, writes or registers anything once it is running. This is t
 └── Script Tray\
     ├── settings.ini                    # Key=Value lines: ScriptsFolder, Language, Theme, ScriptsIcon, ProjectsIcon, LeftClick. Created the first time a setting changes;
     │                                   # unreadable lines fall back to defaults
+    ├── entries.db                      # Local entries. SQLite can create entries.db-journal while writing
     └── crash.log                       # Written only after an unexpected error (time, version, Windows version, stack trace);
                                         # started afresh once it passes 256 KB; never sent anywhere
 
@@ -167,6 +182,7 @@ C:\Program Files\Script Tray\          # Installer (the folder can be changed on
 └── unins000.exe / .dat                 # The uninstaller
 
 %ProgramData%\Microsoft\Windows\Start Menu\Programs\Script Tray.lnk  # Installer: Start menu shortcut (plus a desktop one if chosen)
+%TEMP%\Script Tray-Update\<id>\ScriptTray-Setup-<version>.exe         # Installer downloaded for an in-app update
 ```
 
 ```text
@@ -184,10 +200,12 @@ Windows session/
 ├── Two notification-area icons         # Script Runner and Project Launcher, each with its menu
 ├── Named mutex "Script Tray.SingleInstance" # A second launch sets the event below and exits
 ├── Named event "Script Tray.ShowHome"  # Set by a second launch; the running copy opens its Home window
-└── Child processes                     # node.exe for each list or run; it exits once it has printed the list or opened the terminal
+├── Named mutex "Script Tray.Updating" # Held by Setup while handing off an in-app update
+└── Child processes                     # wt.exe, cmd.exe or powershell.exe for local runs; node.exe in repository mode;
+                                        # Setup for an installed update, default browser for a requested release page
 ```
 
-**Not used:** network access, telemetry, temp files, the clipboard.
+Update requests and downloads go to GitHub after a user action. The app has no telemetry and does not use the clipboard.
 
 ## Uninstall
 
@@ -197,11 +215,11 @@ Installed with the installer: **Settings → Apps → Installed apps → Script 
 
 - **Node.js does the parsing.** `menu.txt` and `commands.txt` are read by `launchers.js`, not by C#, so the format has one implementation for macOS, Linux and Windows. The cost is a Node.js start (about 0.1 s) per menu open and per project sub-menu, and Node.js on `PATH`.
 - **Arguments are quoted for `CommandLineToArgvW`** (`Launchers.QuoteArgument`), since .NET Framework has no argument list; the self-test sends a label with quotes, backslashes, `& ^ %` and Thai through Node and checks it arrives unchanged.
-- **Several commands at once only in the picker.** As in the Mac shortcut, the picker's command step can tick several commands, which open as tabs of one window; a menu can't multi-select, so the menus and Home run one command per click.
-- **Lists are not paged.** `menu.txt`, the project folders and each `commands.txt` are hand-made and small; a menu shows every entry. Home keeps long lists manageable instead: Projects lists names only and reads one project's commands when it is opened, and every page has a search box.
-- **The picker is its own window, not Home's pages:** it follows the Shortcuts steps (one question at a time, then run and close), while Home is for browsing. Both use `LauncherPage.Filter` for search.
+- **Several commands at once in the picker.** Checked local commands are opened as tabs when the Windows Terminal alias is available, or as console windows. Home and the menus run one command per click.
+- **Saved lists and searches are paged.** SQLite seeks by project, type and name prefix. Home, the picker and the menu read up to 20 entries plus one look-ahead row. The picker keeps up to 20 checked commands across pages. The existing Node list interface returns whole lists and is intended for curated repositories.
+- **The picker follows the Shortcuts steps.** Choose a script or choose a project before its commands load. A local command runs in its saved drive-backed project folder. The local editor accepts a drive-backed working folder and leaves PowerShell execution policy in force.
 - **Two tray icons** instead of one: the macOS setup has one shortcut per tool, and each icon's menu stays one level deep for scripts.
-- **Not published:** no update check, code signing, release workflow, CI or LICENSE. The installer is built and run locally; it is Snapshot's `installer/Snapshot.iss` without the in-app-update mode, the license page and the removal of an older per-user copy. If publishing is wanted, copy the matching pieces from Snapshot (`Tray/UpdateChecker.cs`, `Tray/UpdateInstaller.cs`, `.github/`, `RELEASING.md`).
+- Releases use the same tagged build and SHA-256 assets as Snapshot and Display Control. See [Releasing](RELEASING.md).
 - Requires Windows 10 1703 or later (per-monitor v2 DPI awareness, declared in `assets/ScriptTray.manifest`).
 - **Unhandled errors** on the UI thread are logged and shown, and the app keeps running; errors on other threads are logged and shown before the process ends.
 
@@ -213,7 +231,7 @@ Installed with the installer: **Settings → Apps → Installed apps → Script 
 
 Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), search filtering, the picker's steps (script → run; project → commands → the ticked ones run together, in list order) and its renders, the Projects list reading no commands until a project is opened, theme/accent parsing, and rendering of every Home page and a project page (English and Thai, light and dark, plus the error and no-match states), both entries menus, the app menu and every choosable tray icon to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
 
-Not covered automatically: clicking the tray icons and menus, opening Windows Terminal through a real run, the Start-with-Windows registry value, and the folder picker — try these by hand after a change.
+Standalone tests cover SQLite round trips, cursor paging, Unicode search, a real batch run and project command through Command Prompt, and English/Thai and light/dark renders of the editor and Home. Update tests use sample release metadata and hashes. Manual checks cover the system tray and its menus, Windows Terminal tabs, the Start-with-Windows registry value, file and folder pickers, installing and the in-app update handoff.
 
 ## Build
 

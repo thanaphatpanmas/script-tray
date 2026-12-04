@@ -62,6 +62,15 @@ class HomeForm : ThemedForm
         ReplaceView(new ProjectPage(host, project, Later(new Action(BackToProjects))));
     }
 
+    public void ShowLocalProject(LocalEntry project)
+    {
+        currentPage = HomePage.Projects;
+        foreach (KeyValuePair<HomePage, ThemedButton> entry in navButtons)
+            entry.Value.IsSelected = entry.Key == currentPage;
+        ReplaceView(new LocalEntriesPage(host, EntryKind.Command, project,
+            Later(new Action(delegate { ShowPage(HomePage.Projects); })), null));
+    }
+
     void BackToProjects()
     {
         ReplaceView(new ProjectsPage(host, Later(new Action<string>(ShowProject))) { SearchText = projectsSearch });
@@ -91,6 +100,8 @@ class HomeForm : ThemedForm
         }
         var launcherPage = currentView as LauncherPage;
         if (launcherPage != null && Visible) launcherPage.FocusSearch();
+        var localPage = currentView as LocalEntriesPage;
+        if (localPage != null && Visible) localPage.FocusSearch();
     }
 
     // Rebuilds the visible page from the current settings (after a change made elsewhere, e.g. a new scripts folder).
@@ -115,10 +126,15 @@ class HomeForm : ThemedForm
         switch (page)
         {
             case HomePage.Projects:
+                if (host.LocalCatalog != null)
+                    return new LocalEntriesPage(host, EntryKind.Project, null, null,
+                        project => BeginInvoke(new Action(delegate { ShowLocalProject(project); })));
                 return new ProjectsPage(host, Later(new Action<string>(ShowProject)));
             case HomePage.Settings:
-                return new SettingsPage(host.Settings, host.ApplySettings);
+                return new SettingsPage(host.Settings, host.ApplySettings, host.CheckForUpdates);
             default:
+                if (host.LocalCatalog != null)
+                    return new LocalEntriesPage(host, EntryKind.Script, null, null, null);
                 return new ScriptsPage(host);
         }
     }

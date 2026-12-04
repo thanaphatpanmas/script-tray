@@ -17,8 +17,7 @@ class AppSettings
     {
         return new AppSettings
         {
-            // The same checkout the Mac shortcuts point at.
-            ScriptsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Development", "Projects", "scripts"),
+            ScriptsFolder = "",
             Language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "th" ? "th" : "en",
             ScriptsIcon = LineIcon.Prompt,
             ProjectsIcon = LineIcon.Rocket

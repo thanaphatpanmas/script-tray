@@ -55,6 +55,8 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         Run("Settings file", TestSettingsStore);
         Run("Localisation", TestLocalisation);
         Run("Launchers", TestLaunchers);
+        Run("Local entries", TestLocalEntries);
+        Run("Update check", TestUpdateCheck);
         Run("Search", TestSearch);
         Run("Theme", TestTheme);
         Run("Menu scale", TestMenuScale);
@@ -121,7 +123,7 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         try
         {
             AppSettings defaults = AppSettings.CreateDefault();
-            Check(defaults.ScriptsFolder.EndsWith(@"\Development\Projects\scripts") && defaults.Theme == ThemeChoice.System, "defaults to the Development\\Projects\\scripts checkout and the Windows theme");
+            Check(defaults.ScriptsFolder == "" && defaults.Theme == ThemeChoice.System, "a fresh profile uses local entries and the Windows theme");
             Check(defaults.ScriptsIcon == LineIcon.Prompt && defaults.ProjectsIcon == LineIcon.Rocket, "defaults to the prompt icon for scripts and the rocket for projects");
             Check(defaults.LeftClick == LeftClickAction.Dialog, "a left click opens the centred window by default");
 
@@ -153,6 +155,144 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         {
             File.Delete(path);
         }
+    }
+
+    static void TestLocalEntries()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "script-tray-test-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string database = Path.Combine(folder, "entries.db");
+            var catalog = new LocalCatalog(database);
+            Check(catalog.List(EntryKind.Script, null, "", null).Length == 0 && !File.Exists(database), "a clean profile reads as empty without creating a database");
+            string path = Path.Combine(folder, "script & %PATH% ไทย.cmd");
+            File.WriteAllText(path, "@echo off\r\n> script-output.txt echo %~1\r\n");
+            var script = new LocalEntry { Kind = EntryKind.Script, Name = "ไทย & script", Target = path, Arguments = "\"argument with spaces\"" };
+            catalog.Save(script);
+            var reopened = new LocalCatalog(database);
+            Check(reopened.Get(script.Id).Target == path && reopened.List(EntryKind.Script, null, "ไทย", null).Single().Id == script.Id,
+                "the catalog round-trips Thai and shell characters and searches Unicode prefixes");
+            var process = LocalRun.Prepare(reopened.Get(script.Id), null, false);
+            Check(RunLocalForTest(process) && File.ReadAllText(Path.Combine(folder, "script-output.txt")).Trim() == "argument with spaces",
+                "cmd runs a script with spaces, percent signs, ampersands and Thai in its path and uses the script folder");
+
+            script.Name = "Renamed script";
+            catalog.Save(script);
+            Check(reopened.Get(script.Id).Name == script.Name, "editing preserves the entry ID");
+            var project = new LocalEntry { Kind = EntryKind.Project, Name = "Project", Directory = folder };
+            catalog.Save(project);
+            var command = new LocalEntry { Kind = EntryKind.Command, Name = "Run", ParentId = project.Id, Target = "echo project>project-output.txt" };
+            catalog.Save(command);
+            Check(RunLocalForTest(LocalRun.Prepare(command, project, false)) && File.Exists(Path.Combine(folder, "project-output.txt")),
+                "a saved command runs inside its project folder");
+            Check(catalog.List(EntryKind.Command, script.Id, "", null).Length == 0,
+                "commands are scoped to their project");
+
+            for (int i = 0; i < LocalCatalog.PageSize + 2; i++)
+                catalog.Save(new LocalEntry { Kind = EntryKind.Script, Name = "Paged " + i.ToString("D2"), Target = path });
+            LocalEntry[] page = catalog.List(EntryKind.Script, null, "pAgEd", null);
+            LocalEntry[] next = catalog.List(EntryKind.Script, null, "paged", page[LocalCatalog.PageSize - 1].SortKey);
+            Check(page.Length == LocalCatalog.PageSize + 1 && next.Length == 2 && page[LocalCatalog.PageSize].Id == next[0].Id,
+                "prefix search pages by a stable cursor with only one look-ahead row");
+            Check(catalog.List(EntryKind.Script, null, "age", null).Length == 0, "local search matches the start of the name");
+
+            TestLocalForms(catalog, script, project, command);
+            catalog.Delete(project.Id);
+            Check(catalog.List(EntryKind.Command, project.Id, "", null).Length == 0 && File.Exists(path),
+                "deleting a project removes its saved commands and leaves script files on disk");
+        }
+        finally
+        {
+            // This test creates only files in its unique folder.
+            foreach (string file in Directory.GetFiles(folder)) File.Delete(file);
+            Directory.Delete(folder);
+        }
+    }
+
+    static bool RunLocalForTest(ProcessStartInfo info)
+    {
+        info.CreateNoWindow = true;
+        using (Process process = Process.Start(info))
+        {
+            if (process.WaitForExit(5000)) return process.ExitCode == 0;
+            process.Kill();
+            process.WaitForExit();
+            return false;
+        }
+    }
+
+    static void TestLocalForms(LocalCatalog catalog, LocalEntry script, LocalEntry project, LocalEntry command)
+    {
+        var host = new FakeHomeHost(AppSettings.CreateDefault(), false) { LocalCatalog = catalog };
+        foreach (bool dark in new[] { false, true })
+        {
+            Theme.Override(dark);
+            foreach (var language in new[] { "en", "th" })
+            {
+                Loc.Language = language;
+                string suffix = "-" + language + (dark ? "-dark" : "-light");
+                using (var home = new HomeForm(host))
+                {
+                    WaitForLocalPage(home);
+                    RenderForm(home, "local-scripts" + suffix);
+                    home.ShowPage(HomePage.Projects);
+                    WaitForLocalPage(home);
+                    RenderForm(home, "local-projects" + suffix);
+                    home.ShowLocalProject(project);
+                    WaitForLocalPage(home);
+                    RenderForm(home, "local-commands" + suffix);
+                }
+                using (var editor = new LocalEntryEditor(catalog, script))
+                    RenderForm(editor, "local-editor" + suffix);
+                using (var picker = new ChooseFromListDialog(host, true, delegate { }))
+                {
+                    WaitUntilLoaded(picker);
+                    RenderForm(picker, "local-picker-projects" + suffix);
+                    picker.ActivateItem(0);
+                    Application.DoEvents();
+                    WaitUntilLoaded(picker);
+                    Check(picker.List.Items.Count == 1 && ((LocalEntry)picker.List.Items[0]).Id == command.Id,
+                        "the standalone picker opens a project's saved commands");
+                    picker.ActivateItem(0);
+                    picker.RunChecked();
+                    Application.DoEvents();
+                    Check(host.LastRun == command.Id, "the standalone picker runs the saved ID");
+                }
+            }
+        }
+        Theme.Override(false);
+        Loc.Language = "en";
+    }
+
+    static void WaitForLocalPage(HomeForm home)
+    {
+        var page = (LocalEntriesPage)home.CurrentView;
+        var clock = Stopwatch.StartNew();
+        while (page.IsLoading && clock.ElapsedMilliseconds < LoadTimeoutMilliseconds)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        Check(!page.IsLoading, "the standalone page finished loading");
+    }
+
+    static void TestUpdateCheck()
+    {
+        string page = AppInfo.RepositoryUrl + "/releases/tag/v99.0.0";
+        string download = UpdateChecker.DownloadUrlPrefix + "v99.0.0/";
+        string installer = AppInfo.InstallerPrefix + "99.0.0.exe";
+        string assets = "[{\"name\":\"" + installer + "\",\"browser_download_url\":\"" + download + installer +
+            "\"},{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + download + "SHA256SUMS.txt\"}]";
+        string release = "{\"tag_name\":\"v99.0.0\",\"html_url\":\"" + page + "\",\"assets\":" + assets + "}";
+        var parsed = UpdateChecker.ParseRelease(release);
+        Check(UpdateChecker.IsNewerThanCurrent(parsed) && parsed.InstallerName == installer && parsed.ChecksumsUrl != null,
+            "a newer Script Tray release recognizes the installer and its checksums");
+        Check(UpdateChecker.ParseRelease(release.Replace(download, "https://example.com/")).InstallerUrl == null,
+            "the updater ignores assets outside this repository");
+        string hash = new string('a', 64);
+        Check(UpdateInstaller.ExpectedHash(hash + "  " + installer, installer) == hash &&
+            UpdateInstaller.ExpectedHash("xyz  " + installer, installer) == null, "the updater accepts only a full SHA-256");
     }
 
     static void TestLocalisation()
@@ -460,6 +600,9 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         readonly bool fails;
         public FakeHomeHost(AppSettings settings, bool fails) { this.settings = settings; this.fails = fails; }
         public AppSettings Settings { get { return settings; } }
+        public LocalCatalog LocalCatalog { get; set; }
+        public void RunLocal(string[] ids, bool isProject) { LastRun = string.Join(",", ids); }
+        public void RunDemo() { LastRun = "demo"; }
         public string[] ListScripts() { ThrowIfFailing(); return new[] { "clean docker", "sync repos", "upgrade-tools" }; }
         public string[] ListProjects() { ThrowIfFailing(); return new[] { "boilerplates", "vscu" }; }
         public int CommandListCount { get; private set; }
@@ -469,6 +612,7 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         public void RunCommand(string project, string key) { LastRun = "command:" + project + "/" + key; }
         public void RunCommands(string project, string[] keys) { LastRun = "commands:" + project + "/" + string.Join(",", keys); }
         public void ApplySettings(AppSettings changed) { }
+        public void CheckForUpdates() { }
 
         void ThrowIfFailing()
         {

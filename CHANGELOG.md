@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-04
+
+- Add, edit and run your own PowerShell and batch scripts and project commands from the tray without a scripts repository or Node.js.
+- Try a built-in example on first launch. The Scripts and Projects lists search and page through entries saved on this PC.
+- Connect an existing scripts repository in Settings to keep using its Script Runner and Project Launcher entries. Previously saved connections carry over.
+- Download the installer or portable edition from GitHub Releases. **Check for Updates** can install a verified update for installed copies or open the download page for portable copies.
+
 ## [1.3.2] - 2026-12-04
 
 - The tray menus (right-click, and left-click with **Menu where you click**) follow the display's scale: after you change the scale in Windows they open at the new size, without restarting Script Tray
