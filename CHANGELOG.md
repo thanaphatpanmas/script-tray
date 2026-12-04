@@ -2,6 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-04
+
+- The centred window shows the Script Tray icon in Alt+Tab instead of the default Windows Forms one
+- A new rocket icon: a solid rocket flying up and to the right, which reads clearly at tray size
+
 ## [1.3.0] - 2026-12-04
 
 - Left-clicking a tray icon opens a window in the centre of the screen with the steps of the Mac shortcuts: pick a script and it runs; pick a project, tick one or more commands and run them together. It has a search box and a close button at the top right

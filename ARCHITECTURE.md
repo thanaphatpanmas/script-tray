@@ -29,7 +29,7 @@ Two icons from one process: **Script Runner** and **Project Launcher**. Each has
 
 | Gesture | Result |
 | --- | --- |
-| Single left-click | With **When an icon is clicked → Window in the centre of the screen** (default): opens the Choose-from-List window for that icon, or brings it forward; a click on the other icon replaces it. With **Menu where you click**: opens the icon's entries menu through `NotifyIcon`'s own `ShowContextMenu` (called by reflection, with the entries menu set as `ContextMenuStrip` only for the call), the same path as a right-click. This differs from Snapshot and Display Control, whose left-click opens the main window: here the common action is picking an entry, and DESIGN.md asks for it to take one click. |
+| Single left-click | With **When an icon is clicked → Window in the centre of the screen** (default): opens the Choose-from-List window for that icon, or brings it forward; a click on the other icon replaces it. With **Menu where you click**: opens the icon's entries menu through `NotifyIcon`'s own `ShowContextMenu` (called by reflection, with the entries menu set as `ContextMenuStrip` only for the call), the same path as a right-click. Snapshot and Display Control follow the same pattern with their own content: the common action is picking an entry, and DESIGN.md asks for it to take one click. |
 | Right-click | WinForms opens the `NotifyIcon.ContextMenuStrip`: the app menu. |
 | Escape or click outside the menu | Dismisses the menu. |
 
@@ -83,8 +83,8 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   ├── Ui/                             # Fluent-style building blocks; copied from Snapshot, no feature logic
 │   │   ├── Theme.cs                    # Light/dark (App theme setting or Windows) + accent, palette, Windows 11 type ramp, DWM title bar/corners, rounded drawing
 │   │   ├── Glyphs.cs                   # Segoe Fluent Icons / MDL2 code points by name (only the ones this app uses)
-│   │   ├── LineIcons.cs                # The choosable tray icons (prompt, rocket, folder, play, bolt, code): white line glyphs on the dark app-icon tile
-│   │   ├── ThemedForm.cs               # Base window: theme colours, Fluent title bar, reports a move to a display with another scale
+│   │   ├── LineIcons.cs                # The choosable tray icons (prompt, rocket, folder, play, bolt, code): white glyphs on the dark app-icon tile, lines except the solid rocket
+│   │   ├── ThemedForm.cs               # Base window: theme colours, Fluent title bar, the exe's icon, reports a move to a display with another scale
 │   │   ├── ThemedButton.cs             # Standard / accent / subtle button with optional icon and selected state (also nav items)
 │   │   ├── CardButton.cs               # Clickable card for tiles
 │   │   ├── TileGrid.cs                 # Equal-width tile columns that wrap
