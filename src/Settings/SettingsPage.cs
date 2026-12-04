@@ -5,6 +5,7 @@ using System.Windows.Forms;
 class SettingsPage : StackPanel
 {
     const int NarrowEditor = 160;
+    const int WideEditor = 260;
 
     readonly AppSettings working;
     readonly Action<AppSettings> apply;
@@ -13,6 +14,7 @@ class SettingsPage : StackPanel
     readonly ThemedButton browseButton = new ThemedButton();
     readonly ThemedComboBox languageBox = new ThemedComboBox();
     readonly ThemedComboBox themeBox = new ThemedComboBox();
+    readonly ThemedComboBox leftClickBox = new ThemedComboBox();
     readonly ToggleSwitch startupSwitch = new ToggleSwitch();
     readonly IconPicker scriptsIconPicker = new IconPicker();
     readonly IconPicker projectsIconPicker = new IconPicker();
@@ -59,6 +61,10 @@ class SettingsPage : StackPanel
     void AddTrayIconsSection()
     {
         Controls.Add(TextLabels.Section(Loc.T("settings.tab.trayIcons")));
+        // Same order as LeftClickAction.
+        leftClickBox.Items.AddRange(new object[] { Loc.T("settings.leftClickDialog"), Loc.T("settings.leftClickMenu") });
+        AddCard(Glyphs.Mouse, "settings.leftClick", Loc.T("settings.leftClickHint"), Sized(leftClickBox, WideEditor));
+        leftClickBox.SelectedIndexChanged += delegate { Apply(); };
         AddCard(Glyphs.CommandPrompt, "settings.scriptsIcon", null, scriptsIconPicker);
         scriptsIconPicker.SelectionChanged += Apply;
         AddCard(Glyphs.Folder, "settings.projectsIcon", null, projectsIconPicker);
@@ -89,6 +95,7 @@ class SettingsPage : StackPanel
         languageBox.SelectedIndex = working.Language == "th" ? 1 : 0;
         themeBox.SelectedIndex = (int)working.Theme;
         startupSwitch.Checked = StartupRegistration.IsEnabled;
+        leftClickBox.SelectedIndex = (int)working.LeftClick;
         scriptsIconPicker.Selected = working.ScriptsIcon;
         projectsIconPicker.Selected = working.ProjectsIcon;
         string problem = Launchers.FolderProblem(working.ScriptsFolder);
@@ -119,6 +126,7 @@ class SettingsPage : StackPanel
         if (isLoading) return;
         working.Language = languageBox.SelectedIndex == 1 ? "th" : "en";
         working.Theme = (ThemeChoice)themeBox.SelectedIndex;
+        working.LeftClick = (LeftClickAction)leftClickBox.SelectedIndex;
         working.ScriptsIcon = scriptsIconPicker.Selected;
         working.ProjectsIcon = projectsIconPicker.Selected;
         apply(working.Clone());

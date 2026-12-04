@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 
 class AppSettings
 {
@@ -10,6 +11,7 @@ class AppSettings
     public ThemeChoice Theme { get; set; }
     public LineIcon ScriptsIcon { get; set; }
     public LineIcon ProjectsIcon { get; set; }
+    public LeftClickAction LeftClick { get; set; }
 
     public static AppSettings CreateDefault()
     {
@@ -65,7 +67,8 @@ static class SettingsStore
             "Language=" + settings.Language,
             "Theme=" + settings.Theme,
             "ScriptsIcon=" + settings.ScriptsIcon,
-            "ProjectsIcon=" + settings.ProjectsIcon
+            "ProjectsIcon=" + settings.ProjectsIcon,
+            "LeftClick=" + settings.LeftClick
         };
         File.WriteAllLines(filePath, lines.ToArray());
     }
@@ -79,6 +82,7 @@ static class SettingsStore
             case "Theme": settings.Theme = ParseEnum(value, settings.Theme); break;
             case "ScriptsIcon": settings.ScriptsIcon = ParseEnum(value, settings.ScriptsIcon); break;
             case "ProjectsIcon": settings.ProjectsIcon = ParseEnum(value, settings.ProjectsIcon); break;
+            case "LeftClick": settings.LeftClick = ParseEnum(value, settings.LeftClick); break;
         }
     }
 
@@ -86,6 +90,7 @@ static class SettingsStore
     static T ParseEnum<T>(string value, T fallback) where T : struct
     {
         T parsed;
-        return Enum.TryParse(value, true, out parsed) && Enum.IsDefined(typeof(T), parsed) ? parsed : fallback;
+        bool isName = Enum.GetNames(typeof(T)).Contains(value, StringComparer.OrdinalIgnoreCase);
+        return isName && Enum.TryParse(value, true, out parsed) ? parsed : fallback;
     }
 }

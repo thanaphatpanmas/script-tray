@@ -93,6 +93,7 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
             AppSettings defaults = AppSettings.CreateDefault();
             Check(defaults.ScriptsFolder.EndsWith(@"\Development\Projects\scripts") && defaults.Theme == ThemeChoice.System, "defaults to the Development\\Projects\\scripts checkout and the Windows theme");
             Check(defaults.ScriptsIcon == LineIcon.Prompt && defaults.ProjectsIcon == LineIcon.Rocket, "defaults to the prompt icon for scripts and the rocket for projects");
+            Check(defaults.LeftClick == LeftClickAction.Dialog, "a left click opens the centred window by default");
 
             AppSettings settings = AppSettings.CreateDefault();
             settings.ScriptsFolder = @"D:\Code\scripts=1";
@@ -100,16 +101,18 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
             settings.Theme = ThemeChoice.Dark;
             settings.ScriptsIcon = LineIcon.Bolt;
             settings.ProjectsIcon = LineIcon.Folder;
+            settings.LeftClick = LeftClickAction.Menu;
             SettingsStore.Save(settings, path);
             AppSettings loaded = SettingsStore.Load(path);
             Check(loaded.ScriptsFolder == settings.ScriptsFolder, "keeps a path containing '='");
             Check(loaded.Language == "th" && loaded.Theme == ThemeChoice.Dark, "round-trips language and theme");
             Check(loaded.ScriptsIcon == LineIcon.Bolt && loaded.ProjectsIcon == LineIcon.Folder, "round-trips the tray icons");
+            Check(loaded.LeftClick == LeftClickAction.Menu, "round-trips the left-click choice");
 
-            File.WriteAllLines(path, new[] { "ScriptsFolder=", "Language=fr", "Theme=5", "ScriptsIcon=7", "ProjectsIcon=Banana", "garbage line", "Unknown=1" });
+            File.WriteAllLines(path, new[] { "ScriptsFolder=", "Language=fr", "Theme=5", "ScriptsIcon=7", "ProjectsIcon=Banana", "LeftClick=1", "garbage line", "Unknown=1" });
             AppSettings repaired = SettingsStore.Load(path);
             Check(repaired.ScriptsFolder == defaults.ScriptsFolder, "an empty scripts folder falls back to the default");
-            Check(repaired.Language == defaults.Language && repaired.Theme == defaults.Theme && repaired.ScriptsIcon == defaults.ScriptsIcon && repaired.ProjectsIcon == defaults.ProjectsIcon, "ignores values that aren't one of the choices");
+            Check(repaired.Language == defaults.Language && repaired.Theme == defaults.Theme && repaired.ScriptsIcon == defaults.ScriptsIcon && repaired.ProjectsIcon == defaults.ProjectsIcon && repaired.LeftClick == defaults.LeftClick, "ignores values that aren't one of the choices");
             Check(SettingsStore.Load(path + ".missing").ScriptsFolder == defaults.ScriptsFolder, "a missing file yields defaults");
 
             AppSettings copy = settings.Clone();
@@ -167,6 +170,8 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
             Check(lastRun == "[\"script-runner\",\"--run\",\"say \\\"hi\\\" \\\\ end\\\\ & ^ %PATH% ไทย\"]", "a label with quotes, backslashes, shell characters and Thai reaches Node unchanged: " + lastRun);
             Launchers.RunCommand(folder, "alpha", "cln:dev").Wait();
             Check(File.ReadAllText(Path.Combine(folder, "last-run.json")) == "[\"project-launcher\",\"--run-selection\",\"alpha/cln:dev\"]", "a command runs as project/key with --run-selection");
+            Launchers.RunCommands(folder, "alpha", new[] { "cln:dev", "srv:dev" }).Wait();
+            Check(File.ReadAllText(Path.Combine(folder, "last-run.json")) == "[\"project-launcher\",\"--run-selection\",\"alpha/cln:dev\",\"alpha/srv:dev\"]", "several commands run together in one --run-selection");
 
             try
             {
@@ -242,6 +247,25 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
                     WaitUntilLoaded(home);
                     RenderForm(home, "home-project-" + language + "-" + theme);
                 }
+                using (var picker = new ChooseFromListDialog(new FakeHomeHost(settings, false), false))
+                {
+                    WaitUntilLoaded(picker);
+                    RenderForm(picker, "picker-scripts-" + language + "-" + theme);
+                }
+                using (var picker = new ChooseFromListDialog(new FakeHomeHost(settings, false), true))
+                {
+                    WaitUntilLoaded(picker);
+                    RenderForm(picker, "picker-projects-" + language + "-" + theme);
+                }
+                // A window hidden again after a render doesn't repaint a new step, so each step is rendered from a fresh one.
+                using (var picker = new ChooseFromListDialog(new FakeHomeHost(settings, false), true))
+                {
+                    picker.ShowCommands("vscu");
+                    WaitUntilLoaded(picker);
+                    picker.ActivateItem(0);
+                    picker.ActivateItem(2);
+                    RenderForm(picker, "picker-commands-" + language + "-" + theme);
+                }
                 using (ContextMenuStrip scriptsMenu = BuildEntriesMenu(new[] { "clean docker", "sync repos", "upgrade-tools" }, Glyphs.Play))
                     RenderMenu(scriptsMenu, "menu-scripts-" + language + "-" + theme);
                 using (ContextMenuStrip projectsMenu = BuildEntriesMenu(new[] { "boilerplates", "vscu" }, Glyphs.Folder))
@@ -294,10 +318,58 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
             }
         }
 
+        TestPickerSteps(settings);
+
         foreach (LineIcon icon in LineIcons.All)
             using (Icon trayIcon = TrayIcons.Create(icon))
                 SaveEnlarged(trayIcon.ToBitmap(), "tray-" + icon.ToString().ToLowerInvariant());
         Check(true, "forms rendered to " + OutputFolder);
+    }
+
+    // The steps of the Mac shortcuts: script → run; project → commands (several can be ticked) → run them together.
+    static void TestPickerSteps(AppSettings settings)
+    {
+        var host = new FakeHomeHost(settings, false);
+        using (var picker = new ChooseFromListDialog(host, false))
+        {
+            RenderForm(picker, "picker-scratch");
+            WaitUntilLoaded(picker);
+            Check(picker.Prompt == Loc.T("picker.selectScript") && picker.List.Items.Count == 3, "Script Runner asks for a script from the list");
+            picker.SearchText = "REPOS";
+            Check(picker.List.Items.Count == 1 && picker.List.SelectedIndex == 0, "search filters the list and highlights the first match");
+            picker.ActivateItem(0);
+            Application.DoEvents();
+            Check(host.LastRun == "script:sync repos" && picker.IsDisposed, "choosing a script runs it and closes the window");
+        }
+        host = new FakeHomeHost(settings, false);
+        using (var picker = new ChooseFromListDialog(host, true))
+        {
+            RenderForm(picker, "picker-scratch");
+            WaitUntilLoaded(picker);
+            Check(picker.Prompt == Loc.T("picker.selectProject") && picker.List.Items.Count == 2 && host.CommandListCount == 0, "Project Launcher asks for a project first, without reading commands");
+            picker.ActivateItem(1);
+            Application.DoEvents();
+            WaitUntilLoaded(picker);
+            Check(picker.Prompt == Loc.T("picker.selectCommands") && picker.List.ShowsChecks && picker.List.Items.Count == 4, "then asks for the project's commands, with check boxes");
+            picker.ActivateItem(2);
+            picker.ActivateItem(0);
+            Check(!picker.IsDisposed && host.LastRun == null, "ticking commands doesn't run them yet");
+            picker.RunChecked();
+            Application.DoEvents();
+            Check(host.LastRun == "commands:vscu/cln:dev,verify" && picker.IsDisposed, "Run starts the ticked commands together, in list order, and closes the window");
+        }
+        File.Delete(Path.Combine(OutputFolder, "picker-scratch.png"));
+    }
+
+    static void WaitUntilLoaded(ChooseFromListDialog picker)
+    {
+        var clock = Stopwatch.StartNew();
+        while (picker.IsLoading && clock.ElapsedMilliseconds < LoadTimeoutMilliseconds)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        Check(!picker.IsLoading, "picker step finished loading");
     }
 
     static int TileCount(LauncherPage page)
@@ -362,8 +434,10 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         public string[] ListProjects() { ThrowIfFailing(); return new[] { "boilerplates", "vscu" }; }
         public int CommandListCount { get; private set; }
         public string[] ListCommands(string project) { CommandListCount++; return project == "vscu" ? new[] { "cln:dev", "srv:dev", "verify", "fix" } : new[] { "bmk:cln:dev", "bmk:srv:dev" }; }
-        public void RunScript(string label) { }
-        public void RunCommand(string project, string key) { }
+        public string LastRun { get; private set; }
+        public void RunScript(string label) { LastRun = "script:" + label; }
+        public void RunCommand(string project, string key) { LastRun = "command:" + project + "/" + key; }
+        public void RunCommands(string project, string[] keys) { LastRun = "commands:" + project + "/" + string.Join(",", keys); }
         public void ApplySettings(AppSettings changed) { }
 
         void ThrowIfFailing()

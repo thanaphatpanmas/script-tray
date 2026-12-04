@@ -54,7 +54,14 @@ static class Launchers
 
     public static Task RunCommand(string scriptsFolder, string project, string key)
     {
-        return Task.Factory.StartNew(() => { Run(scriptsFolder, ProjectLauncher, "--run-selection", project + "/" + key); });
+        return RunCommands(scriptsFolder, project, new[] { key });
+    }
+
+    // Several keys open together, as tabs of one Windows Terminal window (the launcher decides).
+    public static Task RunCommands(string scriptsFolder, string project, string[] keys)
+    {
+        string[] arguments = new[] { ProjectLauncher, "--run-selection" }.Concat(keys.Select(key => project + "/" + key)).ToArray();
+        return Task.Factory.StartNew(() => { Run(scriptsFolder, arguments); });
     }
 
     // Quotes one argument by the rules CommandLineToArgvW and Node use to split a command line.

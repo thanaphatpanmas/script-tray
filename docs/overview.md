@@ -17,10 +17,10 @@
 ## [ARCHITECTURE.md](../ARCHITECTURE.md) — โครงสร้างของแอป
 
 - [Features](../ARCHITECTURE.md#features-and-defaults): เมนู Script Runner และ Project Launcher, หน้า Scripts, หน้า Projects ที่แสดงรายชื่อก่อนแล้วคลิกเข้าไปดูคำสั่ง, ช่องค้นหา, หน้า Settings (รวมการเลือกไอคอน) และการแสดงข้อผิดพลาด
-- [Notification area](../ARCHITECTURE.md#notification-area): ไอคอน 2 ตัวในโปรเซสเดียว คลิกซ้ายเปิดเมนูรายการอย่างเดียว (ต่างจาก Snapshot ที่คลิกซ้ายเปิดหน้าต่าง) คลิกขวาเปิดเมนูแอป Open, Settings, Exit ตาม DESIGN.md
+- [Notification area](../ARCHITECTURE.md#notification-area): ไอคอน 2 ตัวในโปรเซสเดียว คลิกซ้ายเปิดหน้าต่างเลือกรายการกลางจอตามขั้นตอน Shortcuts (ค่าเริ่มต้น) หรือเมนูรายการ ตามที่ตั้งค่า (ต่างจาก Snapshot ที่คลิกซ้ายเปิดหน้าต่างหลัก) คลิกขวาเปิดเมนูแอป Open, Settings, Exit ตาม DESIGN.md
 - [Data flow](../ARCHITECTURE.md#data-flow): tray และ Home เรียก `Launchers` ซึ่งรัน `node launchers.js` เพื่ออ่านรายการหรือเปิด terminal
 - [Directory placement patterns](../ARCHITECTURE.md#directory-placement-patterns): ผังไฟล์ ทิศทาง dependency ที่วางไฟล์ใหม่ และไฟล์ที่คัดลอกมาจาก Snapshot
 - [Runtime footprint](../ARCHITECTURE.md#runtime-footprint): `settings.ini`, `crash.log`, ไฟล์ที่ installer ลงใน Program Files, ค่า Run และรายการ Installed apps ใน registry, mutex/event และโปรเซส node
 - [Uninstall](../ARCHITECTURE.md#uninstall): ถอนผ่าน Installed apps หรือลบเองสำหรับตัว portable
-- [Decisions and limits](../ARCHITECTURE.md#decisions-and-limits): ให้ Node.js อ่านไฟล์รายการ, การ quote argument, รันได้ทีละคำสั่ง, ไม่แบ่งหน้าแต่ใช้รายชื่อโปรเจกต์กับช่องค้นหาแทน, ไอคอน 2 ตัว และไม่เผยแพร่ (มี installer ที่สร้างในเครื่องเอง แต่ไม่มี update check)
+- [Decisions and limits](../ARCHITECTURE.md#decisions-and-limits): ให้ Node.js อ่านไฟล์รายการ, การ quote argument, เลือกหลายคำสั่งได้เฉพาะในหน้าต่างเลือก, หน้าต่างเลือกแยกจากหน้า Home, ไม่แบ่งหน้าแต่ใช้รายชื่อโปรเจกต์กับช่องค้นหาแทน, ไอคอน 2 ตัว และไม่เผยแพร่ (มี installer ที่สร้างในเครื่องเอง แต่ไม่มี update check)
 - [Testing](../ARCHITECTURE.md#testing) และ [Build](../ARCHITECTURE.md#build): self-test ครอบคลุมอะไร (รวม launchers.js ปลอม) อะไรต้องลองด้วยมือ และคำสั่ง build ทั้ง exe และ installer

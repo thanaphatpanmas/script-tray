@@ -7,5 +7,6 @@ interface IHomeHost
     string[] ListCommands(string project);
     void RunScript(string label);
     void RunCommand(string project, string key);
+    void RunCommands(string project, string[] keys);
     void ApplySettings(AppSettings settings);
 }

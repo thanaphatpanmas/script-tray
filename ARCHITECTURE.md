@@ -16,7 +16,8 @@ The Windows counterpart of the Script Runner and Project Launcher Apple Shortcut
 | Script Runner menu: one item per entry of `script-runner\menu.txt` that has a Windows script (`launchers.js script-runner --list`), click runs it (`--run <label>`) | `Tray/TrayApplicationContext` + `Common/Launchers` |
 | Project Launcher menu: one sub-menu per project folder (`--list-projects`), its commands read when the sub-menu opens (`--list-commands`), click runs one (`--run-selection <project>/<key>`) | `Tray/TrayApplicationContext` + `Common/Launchers` |
 | Home → Scripts: a tile per entry. Home → Projects: a compact tile per project (`--list-projects` only); opening one shows a tile per command (`--list-commands`) with a way back. Each page has a search box that filters what was read (case-insensitive, anywhere in the name); lists are read in the background | `Home/LauncherPage`, `Home/ScriptsPage`, `Home/ProjectsPage`, `Home/ProjectPage` |
-| Home → Settings: scripts folder (default `%USERPROFILE%\Development\Projects\scripts`), language, App theme, Start when Windows starts, the icon of each tray icon (default `>_` for Script Runner, rocket for Project Launcher) | `Settings/*`, `Ui/LineIcons` |
+| Left-click picker, in the steps of the Mac shortcuts' **Choose from List**: Script Runner asks "Select a script to run" and runs it; Project Launcher asks "Select a project", then "Select commands to run" with check boxes, and runs the ticked ones together (`--run-selection <project>/<key> <project>/<key>…`). A frameless window centred on the display with the pointer, with a search box, a back button on the second step and a close button at the top right | `Tray/ChooseFromListDialog`, `Ui/ChoiceList` |
+| Home → Settings: scripts folder (default `%USERPROFILE%\Development\Projects\scripts`), language, App theme, Start when Windows starts, what a left click shows (the centred window, default, or a menu at the pointer), the icon of each tray icon (default `>_` for Script Runner, rocket for Project Launcher) | `Settings/*`, `Ui/LineIcons` |
 
 `launchers.js` opens the Windows Terminal tab (or a Command Prompt window) itself and returns, so a run ends as soon as the window is open. The close rules (`close-on-success`, keep open) are the launcher's.
 
@@ -28,7 +29,7 @@ Two icons from one process: **Script Runner** and **Project Launcher**. Each has
 
 | Gesture | Result |
 | --- | --- |
-| Single left-click | Opens the icon's entries menu through `NotifyIcon`'s own `ShowContextMenu` (called by reflection, with the entries menu set as `ContextMenuStrip` only for the call), the same path as a right-click. This differs from Snapshot and Display Control, whose left-click opens the main window: here the common action is picking an entry, and DESIGN.md asks for it to take one click. |
+| Single left-click | With **When an icon is clicked → Window in the centre of the screen** (default): opens the Choose-from-List window for that icon, or brings it forward; a click on the other icon replaces it. With **Menu where you click**: opens the icon's entries menu through `NotifyIcon`'s own `ShowContextMenu` (called by reflection, with the entries menu set as `ContextMenuStrip` only for the call), the same path as a right-click. This differs from Snapshot and Display Control, whose left-click opens the main window: here the common action is picking an entry, and DESIGN.md asks for it to take one click. |
 | Right-click | WinForms opens the `NotifyIcon.ContextMenuStrip`: the app menu. |
 | Escape or click outside the menu | Dismisses the menu. |
 
@@ -36,7 +37,9 @@ Two menus per icon, split by button at the author's request: the left-click menu
 
 Closing Home leaves the icons running, and the first close shows a balloon saying so and how to open it again. Each icon's picture is chosen in Settings from `LineIcons` and redrawn at once when it changes.
 
-After tray changes, check both a pinned icon and one in the hidden-icons flyout: left-click opens the entries and right-click the app menu, Escape and an outside click dismiss them, a project sub-menu lists its commands, an entry opens Windows Terminal, and **Open Script Tray** brings Home forward.
+The picker closes after it starts a run, and on Esc, **Cancel** or its close button; it is closed when the theme or language changes or it is moved to a display with another scale. Up/Down move the highlight from the search box, Enter chooses (or runs the ticked commands), Space ticks.
+
+After tray changes, check both a pinned icon and one in the hidden-icons flyout, with both left-click settings: left-click opens the picker (or the entries menu) and right-click the app menu, Escape and an outside click dismiss them, a project sub-menu lists its commands, an entry opens Windows Terminal, and **Open Script Tray** brings Home forward.
 
 ## Data flow
 
@@ -89,6 +92,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   │   ├── ThemedComboBox.cs           # Drop-down list painted in the theme; the wheel scrolls the page unless it is open
 │   │   ├── ThemedMenu.cs               # Context-menu factory and renderer (both tray menus)
 │   │   ├── InputFrame.cs               # Themed border around a TextBox (the search boxes)
+│   │   ├── ChoiceList.cs               # Owner-drawn list of text rows with hover highlight and optional check boxes
 │   │   ├── StackPanel.cs               # Scrolling column for pages
 │   │   ├── SettingCard.cs              # One settings row: icon, title, description, editor on the right
 │   │   ├── WrappingLabel.cs            # Label that grows to fit wrapped text inside a StackPanel
@@ -104,11 +108,13 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   │
 │   ├── Settings/                       # Everything the user can configure
 │   │   ├── AppSettings.cs              # AppSettings and SettingsStore, the INI reader/writer that repairs bad values
+│   │   ├── LeftClickAction.cs          # What a left click on a tray icon shows: the centred window or a menu
 │   │   ├── IconPicker.cs               # A row of LineIcons to choose a tray icon from (mouse or arrow keys)
 │   │   ├── SettingsPage.cs             # Home → Settings: cards per setting, applied as soon as valid (no OK button); errors shown on the card
 │   │   └── StartupRegistration.cs      # "Start with Windows" via the HKCU Run key with --startup (registry is the single source of truth)
 │   │
 │   └── Tray/                           # The always-running shell of the app
+│       ├── ChooseFromListDialog.cs     # Left-click picker: the Choose-from-List steps of the Mac shortcuts in a centred frameless window
 │       ├── TrayApplicationContext.cs   # Both tray icons and their menus, owns settings and the Home window, runs entries, applies and saves changes
 │       └── TrayIcons.cs                # Draws the chosen LineIcon at the exact tray size
 │
@@ -148,7 +154,7 @@ Where the tool reads, writes or registers anything once it is running. This is t
 
 %APPDATA%\
 └── Script Tray\
-    ├── settings.ini                    # Key=Value lines: ScriptsFolder, Language, Theme, ScriptsIcon, ProjectsIcon. Created the first time a setting changes;
+    ├── settings.ini                    # Key=Value lines: ScriptsFolder, Language, Theme, ScriptsIcon, ProjectsIcon, LeftClick. Created the first time a setting changes;
     │                                   # unreadable lines fall back to defaults
     └── crash.log                       # Written only after an unexpected error (time, version, Windows version, stack trace);
                                         # started afresh once it passes 256 KB; never sent anywhere
@@ -191,8 +197,9 @@ Installed with the installer: **Settings → Apps → Installed apps → Script 
 
 - **Node.js does the parsing.** `menu.txt` and `commands.txt` are read by `launchers.js`, not by C#, so the format has one implementation for macOS, Linux and Windows. The cost is a Node.js start (about 0.1 s) per menu open and per project sub-menu, and Node.js on `PATH`.
 - **Arguments are quoted for `CommandLineToArgvW`** (`Launchers.QuoteArgument`), since .NET Framework has no argument list; the self-test sends a label with quotes, backslashes, `& ^ %` and Thai through Node and checks it arrives unchanged.
-- **One command per click.** The Mac shortcut can open several commands as tabs in one window; a menu can't multi-select. Use `scripts\windows\project-launcher.bat <project> <key> <key>…` for that.
+- **Several commands at once only in the picker.** As in the Mac shortcut, the picker's command step can tick several commands, which open as tabs of one window; a menu can't multi-select, so the menus and Home run one command per click.
 - **Lists are not paged.** `menu.txt`, the project folders and each `commands.txt` are hand-made and small; a menu shows every entry. Home keeps long lists manageable instead: Projects lists names only and reads one project's commands when it is opened, and every page has a search box.
+- **The picker is its own window, not Home's pages:** it follows the Shortcuts steps (one question at a time, then run and close), while Home is for browsing. Both use `LauncherPage.Filter` for search.
 - **Two tray icons** instead of one: the macOS setup has one shortcut per tool, and each icon's menu stays one level deep for scripts.
 - **Not published:** no update check, code signing, release workflow, CI or LICENSE. The installer is built and run locally; it is Snapshot's `installer/Snapshot.iss` without the in-app-update mode, the license page and the removal of an older per-user copy. If publishing is wanted, copy the matching pieces from Snapshot (`Tray/UpdateChecker.cs`, `Tray/UpdateInstaller.cs`, `.github/`, `RELEASING.md`).
 - Requires Windows 10 1703 or later (per-monitor v2 DPI awareness, declared in `assets/ScriptTray.manifest`).
@@ -204,7 +211,7 @@ Installed with the installer: **Settings → Apps → Installed apps → Script 
 .\build.ps1 -Test
 ```
 
-Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), search filtering, the Projects list reading no commands until a project is opened, theme/accent parsing, and rendering of every Home page and a project page (English and Thai, light and dark, plus the error and no-match states), both entries menus, the app menu and every choosable tray icon to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
+Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), search filtering, the picker's steps (script → run; project → commands → the ticked ones run together, in list order) and its renders, the Projects list reading no commands until a project is opened, theme/accent parsing, and rendering of every Home page and a project page (English and Thai, light and dark, plus the error and no-match states), both entries menus, the app menu and every choosable tray icon to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
 
 Not covered automatically: clicking the tray icons and menus, opening Windows Terminal through a real run, the Start-with-Windows registry value, and the folder picker — try these by hand after a change.
 

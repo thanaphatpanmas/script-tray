@@ -21,6 +21,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
     readonly Dictionary<NotifyIcon, ContextMenuStrip> entryMenus = new Dictionary<NotifyIcon, ContextMenuStrip>();
     AppSettings settings;
     HomeForm home;
+    ChooseFromListDialog picker;
     bool hasExplainedTray;
 
     public TrayApplicationContext(bool showHome)
@@ -44,6 +45,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
     protected override void ExitThreadCore()
     {
         if (home != null) home.Dispose();
+        if (picker != null) picker.Dispose();
         foreach (NotifyIcon icon in new[] { scriptsIcon, projectsIcon })
         {
             icon.Visible = false;
@@ -108,7 +110,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
 
     void SetUpIcon(NotifyIcon icon)
     {
-        icon.MouseClick += (sender, e) => { if (e.Button == MouseButtons.Left) ShowEntries(icon); };
+        icon.MouseClick += (sender, e) => { if (e.Button == MouseButtons.Left) OnLeftClick(icon); };
     }
 
     void UpdateIcons()
@@ -162,6 +164,38 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         menu.Items.Add(new ToolStripSeparator());
         ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
         return menu;
+    }
+
+    void OnLeftClick(NotifyIcon icon)
+    {
+        if (settings.LeftClick == LeftClickAction.Menu) ShowEntries(icon);
+        else ShowPicker(icon == projectsIcon);
+    }
+
+    // One picker at a time: a click on the same icon brings it forward, a click on the other one replaces it.
+    void ShowPicker(bool isProjects)
+    {
+        if (picker != null && !picker.IsDisposed)
+        {
+            if (picker.IsProjects == isProjects)
+            {
+                picker.Activate();
+                return;
+            }
+            picker.Close();
+        }
+        DisplayScale.UseDisplayAt(Cursor.Position); // centred on the display with the pointer
+        var dialog = new ChooseFromListDialog(this, isProjects);
+        picker = dialog;
+        dialog.FormClosed += delegate { if (picker == dialog) picker = null; };
+        dialog.ScaleChanged += delegate { dialog.Close(); };
+        dialog.Show();
+        dialog.Activate();
+    }
+
+    void ClosePicker()
+    {
+        if (picker != null && !picker.IsDisposed) picker.Close();
     }
 
     // ShowContextMenu shows whatever ContextMenuStrip is set and returns once it is open, so the app menu goes back at once.
@@ -262,6 +296,11 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         ReportFailure(projectsIcon, Launchers.RunCommand(settings.ScriptsFolder, project, key));
     }
 
+    public void RunCommands(string project, string[] keys)
+    {
+        ReportFailure(projectsIcon, Launchers.RunCommands(settings.ScriptsFolder, project, keys));
+    }
+
     void ReportFailure(NotifyIcon icon, Task run)
     {
         run.ContinueWith(task =>
@@ -287,12 +326,12 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
             Theme.Choice = changed.Theme;
             Theme.Refresh();
             // Called from a control on the Home window, which is replaced; wait until its handler has returned.
-            SynchronizationContext.Current.Post(delegate { RebuildMenus(); if (home != null) ReplaceHome(); }, null);
+            SynchronizationContext.Current.Post(delegate { ClosePicker(); RebuildMenus(); if (home != null) ReplaceHome(); }, null);
         }
         if (previous.Language != changed.Language)
         {
             Loc.Language = changed.Language;
-            SynchronizationContext.Current.Post(delegate { RebuildMenus(); if (home != null) home.RebuildForLanguage(); }, null);
+            SynchronizationContext.Current.Post(delegate { ClosePicker(); RebuildMenus(); if (home != null) home.RebuildForLanguage(); }, null);
         }
     }
 
