@@ -4,6 +4,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,15 +18,28 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
+      - name: Select release tag
+        id: tag
+        shell: pwsh
+        env:
+          REQUESTED_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ($env:REQUESTED_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected a version tag such as v2.0.0' }
+          "tag=$env:REQUESTED_TAG" >> $env:GITHUB_OUTPUT
+
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
 
       - name: Check the tag matches AppInfo.Version
         id: version
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
         run: |
           $match = Select-String -Path src\Common\AppInfo.cs -Pattern 'const string Version = "([^"]+)"'
           $version = $match.Matches[0].Groups[1].Value
-          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match AppInfo.Version $version" }
+          if ("v$version" -ne $env:RELEASE_TAG) { throw "Tag $env:RELEASE_TAG does not match AppInfo.Version $version" }
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Self-tests
@@ -66,4 +85,5 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist -File).FullName --verify-tag --title "Script Tray ${{ steps.version.outputs.version }}" --notes-file release-notes.md
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+        run: gh release create $env:RELEASE_TAG (Get-ChildItem dist -File).FullName --verify-tag --title "Script Tray ${{ steps.version.outputs.version }}" --notes-file release-notes.md

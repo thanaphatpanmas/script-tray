@@ -5,11 +5,14 @@
 3. Commit the release changes, then tag and push. Use the same version for the tag and the exe.
 
    ```powershell
+   git push origin main
    git tag v2.0.0
-   git push origin main v2.0.0
+   git push origin v2.0.0
    ```
 
 4. The [release workflow](.github/workflows/release.yml) checks the tag, runs the tests and publishes the installer, portable exe, portable zip and `SHA256SUMS.txt` to [GitHub Releases](https://github.com/thanaphatpanmas/script-tray/releases). Verify the four assets before sharing the release.
+
+If a tag push does not start a release run, open **Actions → Release → Run workflow** on the main branch and enter the existing tag.
 
 To build the installer locally, build the exe first, then run Inno Setup 6 from PowerShell. The installer version comes from the exe.
 
