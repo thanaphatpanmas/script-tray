@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- The tray menus (right-click, and left-click with **Menu where you click**) follow the display's scale: after you change the scale in Windows they open at the new size, without restarting Script Tray
+
 ## [1.3.1] - 2026-12-04
 
 - The centred window shows the Script Tray icon in Alt+Tab instead of the default Windows Forms one

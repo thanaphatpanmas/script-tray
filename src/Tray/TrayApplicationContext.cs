@@ -141,9 +141,10 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         ContextMenuStrip entries = ThemedMenu.Create();
         entries.Opening += (sender, e) =>
         {
-            // Read the lists on every open so edits to menu.txt and commands.txt show up without a restart.
-            ClearItems(entries.Items);
-            fill(entries.Items);
+            // Read the lists on every open so edits to menu.txt and commands.txt show up without a restart, at the scale
+            // of the tray's display.
+            UseTrayDisplayScale();
+            ThemedMenu.Refill(entries, fill);
             e.Cancel = false; // WinForms cancels opening a menu that was empty when it started to open
         };
         ContextMenuStrip previousEntries;
@@ -158,12 +159,28 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
     ContextMenuStrip CreateAppMenu()
     {
         ContextMenuStrip menu = ThemedMenu.Create();
-        ThemedMenu.AddItem(menu.Items, Loc.T("menu.open"), Glyphs.CommandPrompt, delegate { ShowHome(null); }).Font = Theme.BodyStrong;
-        menu.Items.Add(new ToolStripSeparator());
-        ThemedMenu.AddItem(menu.Items, Loc.T("menu.settings"), Glyphs.Settings, delegate { ShowHome(HomePage.Settings); });
-        menu.Items.Add(new ToolStripSeparator());
-        ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
+        ThemedMenu.FitToScale(menu, FillAppMenu);
+        menu.Opening += delegate
+        {
+            UseTrayDisplayScale();
+            ThemedMenu.FitToScale(menu, FillAppMenu);
+        };
         return menu;
+    }
+
+    void FillAppMenu(ToolStripItemCollection items)
+    {
+        ThemedMenu.AddItem(items, Loc.T("menu.open"), Glyphs.CommandPrompt, delegate { ShowHome(null); }).Font = Theme.BodyStrong;
+        items.Add(new ToolStripSeparator());
+        ThemedMenu.AddItem(items, Loc.T("menu.settings"), Glyphs.Settings, delegate { ShowHome(HomePage.Settings); });
+        items.Add(new ToolStripSeparator());
+        ThemedMenu.AddItem(items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
+    }
+
+    // With Home open everything keeps its scale, as its pages are rebuilt with it; otherwise the menus follow the tray's display.
+    void UseTrayDisplayScale()
+    {
+        if (home == null) DisplayScale.UseDisplayAt(Cursor.Position);
     }
 
     void OnLeftClick(NotifyIcon icon)
