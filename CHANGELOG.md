@@ -2,7 +2,7 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.2] - 2026-12-04
 
 - The tray menus (right-click, and left-click with **Menu where you click**) follow the display's scale: after you change the scale in Windows they open at the new size, without restarting Script Tray
 
