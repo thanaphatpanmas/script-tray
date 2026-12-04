@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-04
+
+- Tray menus show only the entries and **Exit**; start `ScriptTray.exe` again to open the Home window
+- Projects page lists the projects first; open one to see its commands, and **All projects** goes back
+- Search box at the top of the Scripts, Projects and project pages
+- Choose the icon of each tray icon in Settings → Tray icons (prompt, rocket, folder, play, bolt or code); Project Launcher now uses the rocket by default
+
 ## [1.0.0] - 2026-12-04
 
 - Two notification-area icons, Script Runner and Project Launcher, whose menus list the entries of `script-runner\menu.txt` and each project's `commands.txt` and run the one you click in Windows Terminal

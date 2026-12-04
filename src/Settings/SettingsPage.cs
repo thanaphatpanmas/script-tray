@@ -14,6 +14,8 @@ class SettingsPage : StackPanel
     readonly ThemedComboBox languageBox = new ThemedComboBox();
     readonly ThemedComboBox themeBox = new ThemedComboBox();
     readonly ToggleSwitch startupSwitch = new ToggleSwitch();
+    readonly IconPicker scriptsIconPicker = new IconPicker();
+    readonly IconPicker projectsIconPicker = new IconPicker();
     SettingCard folderCard;
 
     public SettingsPage(AppSettings current, Action<AppSettings> apply)
@@ -26,6 +28,7 @@ class SettingsPage : StackPanel
         isLoading = true;
         Controls.Add(TextLabels.Title(Loc.T("settings.title")));
         AddGeneralSection();
+        AddTrayIconsSection();
         AddAboutSection();
         LoadValues();
         isLoading = false;
@@ -53,6 +56,15 @@ class SettingsPage : StackPanel
         startupSwitch.CheckedChanged += delegate { if (!isLoading) StartupRegistration.SetEnabled(startupSwitch.Checked); };
     }
 
+    void AddTrayIconsSection()
+    {
+        Controls.Add(TextLabels.Section(Loc.T("settings.tab.trayIcons")));
+        AddCard(Glyphs.CommandPrompt, "settings.scriptsIcon", null, scriptsIconPicker);
+        scriptsIconPicker.SelectionChanged += Apply;
+        AddCard(Glyphs.Folder, "settings.projectsIcon", null, projectsIconPicker);
+        projectsIconPicker.SelectionChanged += Apply;
+    }
+
     void AddAboutSection()
     {
         Controls.Add(TextLabels.Section(Loc.T("settings.about")));
@@ -77,6 +89,8 @@ class SettingsPage : StackPanel
         languageBox.SelectedIndex = working.Language == "th" ? 1 : 0;
         themeBox.SelectedIndex = (int)working.Theme;
         startupSwitch.Checked = StartupRegistration.IsEnabled;
+        scriptsIconPicker.Selected = working.ScriptsIcon;
+        projectsIconPicker.Selected = working.ProjectsIcon;
         string problem = Launchers.FolderProblem(working.ScriptsFolder);
         if (problem != null) folderCard.ShowError(problem);
     }
@@ -105,6 +119,8 @@ class SettingsPage : StackPanel
         if (isLoading) return;
         working.Language = languageBox.SelectedIndex == 1 ? "th" : "en";
         working.Theme = (ThemeChoice)themeBox.SelectedIndex;
+        working.ScriptsIcon = scriptsIconPicker.Selected;
+        working.ProjectsIcon = projectsIconPicker.Selected;
         apply(working.Clone());
     }
 }

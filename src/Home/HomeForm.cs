@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -20,6 +21,7 @@ class HomeForm : ThemedForm
     readonly Dictionary<HomePage, ThemedButton> navButtons = new Dictionary<HomePage, ThemedButton>();
     HomePage currentPage;
     Control currentView;
+    string projectsSearch = string.Empty;
 
     public HomeForm(IHomeHost host)
     {
@@ -49,9 +51,38 @@ class HomeForm : ThemedForm
         currentPage = page;
         foreach (KeyValuePair<HomePage, ThemedButton> entry in navButtons)
             entry.Value.IsSelected = entry.Key == page;
+        projectsSearch = string.Empty;
+        ReplaceView(CreatePage(page));
+    }
 
+    // Opens one project's commands in place of the project list; the list's search is kept for the way back.
+    public void ShowProject(string project)
+    {
+        var list = currentView as ProjectsPage;
+        if (list != null) projectsSearch = list.SearchText;
+        ReplaceView(new ProjectPage(host, project, Later(new Action(BackToProjects))));
+    }
+
+    void BackToProjects()
+    {
+        ReplaceView(new ProjectsPage(host, Later(new Action<string>(ShowProject))) { SearchText = projectsSearch });
+    }
+
+    // Pages are swapped from a click on one of their own tiles, so the swap waits until that click has been handled.
+    Action Later(Action action)
+    {
+        return delegate { BeginInvoke(action); };
+    }
+
+    Action<string> Later(Action<string> action)
+    {
+        return value => BeginInvoke(new Action(delegate { action(value); }));
+    }
+
+    void ReplaceView(Control view)
+    {
         Control previous = currentView;
-        currentView = CreatePage(page);
+        currentView = view;
         currentView.Dock = DockStyle.Fill;
         content.Controls.Add(currentView);
         if (previous != null)
@@ -59,6 +90,8 @@ class HomeForm : ThemedForm
             content.Controls.Remove(previous);
             previous.Dispose();
         }
+        var launcherPage = currentView as LauncherPage;
+        if (launcherPage != null && Visible) launcherPage.FocusSearch();
     }
 
     // Rebuilds the visible page from the current settings (after a change made elsewhere, e.g. a new scripts folder).
@@ -83,7 +116,7 @@ class HomeForm : ThemedForm
         switch (page)
         {
             case HomePage.Projects:
-                return new ProjectsPage(host);
+                return new ProjectsPage(host, Later(new Action<string>(ShowProject)));
             case HomePage.Settings:
                 return new SettingsPage(host.Settings, host.ApplySettings);
             default:

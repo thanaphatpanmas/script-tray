@@ -15,8 +15,8 @@ The Windows counterpart of the Script Runner and Project Launcher Apple Shortcut
 | --- | --- |
 | Script Runner menu: one item per entry of `script-runner\menu.txt` that has a Windows script (`launchers.js script-runner --list`), click runs it (`--run <label>`) | `Tray/TrayApplicationContext` + `Common/Launchers` |
 | Project Launcher menu: one sub-menu per project folder (`--list-projects`), its commands read when the sub-menu opens (`--list-commands`), click runs one (`--run-selection <project>/<key>`) | `Tray/TrayApplicationContext` + `Common/Launchers` |
-| Home → Scripts and Projects: a tile per entry, read in the background | `Home/ScriptsPage`, `Home/ProjectsPage`, `Home/LauncherPage` |
-| Home → Settings: scripts folder (default `%USERPROFILE%\Development\Projects\scripts`), language, App theme, Start when Windows starts | `Settings/*` |
+| Home → Scripts: a tile per entry. Home → Projects: a compact tile per project (`--list-projects` only); opening one shows a tile per command (`--list-commands`) with a way back. Each page has a search box that filters what was read (case-insensitive, anywhere in the name); lists are read in the background | `Home/LauncherPage`, `Home/ScriptsPage`, `Home/ProjectsPage`, `Home/ProjectPage` |
+| Home → Settings: scripts folder (default `%USERPROFILE%\Development\Projects\scripts`), language, App theme, Start when Windows starts, the icon of each tray icon (default `>_` for Script Runner, rocket for Project Launcher) | `Settings/*`, `Ui/LineIcons` |
 
 `launchers.js` opens the Windows Terminal tab (or a Command Prompt window) itself and returns, so a run ends as soon as the window is open. The close rules (`close-on-success`, keep open) are the launcher's.
 
@@ -32,11 +32,11 @@ Two icons from one process: **Script Runner** and **Project Launcher**. Each has
 | Right-click | WinForms opens the `NotifyIcon.ContextMenuStrip`. |
 | Escape or click outside the menu | Dismisses the menu. |
 
-Menu layout, following DESIGN.md: **Open Script Tray** (BodyStrong) · separator · the entries · separator · **Settings…** · separator · **Exit**. The entries are rebuilt in `Opening` on every open (each open starts Node.js once, about a tenth of a second); a project's commands are read once per open, when its sub-menu first opens. Menus are recreated after a theme or language change.
+Menu layout: the entries · separator · **Exit**. This departs from DESIGN.md, whose tray menu starts with an item that opens the main window and has a Settings item: the author asked for menus with nothing but the entries and **Exit**, so Home (and Settings in it) opens only by starting `ScriptTray.exe` again, which signals the running copy. The entries are rebuilt in `Opening` on every open (each open starts Node.js once, about a tenth of a second); a project's commands are read once per open, when its sub-menu first opens. Menus are recreated after a theme or language change.
 
-Closing Home leaves the icons running, and the first close shows a balloon saying so.
+Closing Home leaves the icons running, and the first close shows a balloon saying so and how to open it again. Each icon's picture is chosen in Settings from `LineIcons` and redrawn at once when it changes.
 
-After tray changes, check both a pinned icon and one in the hidden-icons flyout: left- and right-click open the menu, Escape and an outside click dismiss it, a project sub-menu lists its commands, an entry opens Windows Terminal, and **Open Script Tray** brings Home forward.
+After tray changes, check both a pinned icon and one in the hidden-icons flyout: left- and right-click open the menu, Escape and an outside click dismiss it, a project sub-menu lists its commands, an entry opens Windows Terminal, and starting `ScriptTray.exe` again brings Home forward.
 
 ## Data flow
 
@@ -80,6 +80,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   ├── Ui/                             # Fluent-style building blocks; copied from Snapshot, no feature logic
 │   │   ├── Theme.cs                    # Light/dark (App theme setting or Windows) + accent, palette, Windows 11 type ramp, DWM title bar/corners, rounded drawing
 │   │   ├── Glyphs.cs                   # Segoe Fluent Icons / MDL2 code points by name (only the ones this app uses)
+│   │   ├── LineIcons.cs                # The choosable tray icons (prompt, rocket, folder, play, bolt, code): white line glyphs on the dark app-icon tile
 │   │   ├── ThemedForm.cs               # Base window: theme colours, Fluent title bar, reports a move to a display with another scale
 │   │   ├── ThemedButton.cs             # Standard / accent / subtle button with optional icon and selected state (also nav items)
 │   │   ├── CardButton.cs               # Clickable card for tiles
@@ -87,6 +88,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   │   ├── ToggleSwitch.cs             # On/off switch (a CheckBox underneath)
 │   │   ├── ThemedComboBox.cs           # Drop-down list painted in the theme; the wheel scrolls the page unless it is open
 │   │   ├── ThemedMenu.cs               # Context-menu factory and renderer (both tray menus)
+│   │   ├── InputFrame.cs               # Themed border around a TextBox (the search boxes)
 │   │   ├── StackPanel.cs               # Scrolling column for pages
 │   │   ├── SettingCard.cs              # One settings row: icon, title, description, editor on the right
 │   │   ├── WrappingLabel.cs            # Label that grows to fit wrapped text inside a StackPanel
@@ -95,18 +97,20 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   ├── Home/                           # The main window
 │   │   ├── HomeForm.cs                 # Navigation pane + one page at a time; rebuilds on language change; closing leaves the app in the tray
 │   │   ├── IHomeHost.cs                # What Home needs from the running app (implemented by TrayApplicationContext)
-│   │   ├── LauncherPage.cs             # Base of Scripts and Projects: title, hint, background read, status/error line, tiles
+│   │   ├── LauncherPage.cs             # Base of the list pages: title, hint, search box, background read, status/error line, tiles
 │   │   ├── ScriptsPage.cs              # A tile per Script Runner entry
-│   │   └── ProjectsPage.cs             # A section per project with a tile per command
+│   │   ├── ProjectsPage.cs             # A compact tile per project; opening one hands over to ProjectPage
+│   │   └── ProjectPage.cs              # One project's commands as tiles, with a back button to the list
 │   │
 │   ├── Settings/                       # Everything the user can configure
 │   │   ├── AppSettings.cs              # AppSettings and SettingsStore, the INI reader/writer that repairs bad values
+│   │   ├── IconPicker.cs               # A row of LineIcons to choose a tray icon from (mouse or arrow keys)
 │   │   ├── SettingsPage.cs             # Home → Settings: cards per setting, applied as soon as valid (no OK button); errors shown on the card
 │   │   └── StartupRegistration.cs      # "Start with Windows" via the HKCU Run key with --startup (registry is the single source of truth)
 │   │
 │   └── Tray/                           # The always-running shell of the app
 │       ├── TrayApplicationContext.cs   # Both tray icons and their menus, owns settings and the Home window, runs entries, applies and saves changes
-│       └── TrayIcons.cs                # ">_" and folder tray icons drawn at runtime at the exact tray size, in the app-icon style
+│       └── TrayIcons.cs                # Draws the chosen LineIcon at the exact tray size
 │
 ├── tests/
 │   └── SelfTests.cs                    # Console harness: asserts logic, runs a fake launchers.js through Node, renders forms to tests/out/*.png; run with `build.ps1 -Test`
@@ -130,7 +134,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 
 **Adding a feature:** put it in the folder that owns its responsibility; create a new folder only when two or more files would share a responsibility no existing folder owns. Anything used by two or more feature folders moves to `Common/`. Every user-visible string goes through `Loc.T` and must exist in both languages (the self-test scans the source and fails otherwise).
 
-**Files copied from Snapshot:** everything in `Ui/` except `Glyphs.cs`, `Common/DisplayScale.cs` and `DESIGN.md` were copied unchanged. Script Tray is not part of the shared-code check between Snapshot and Display Control, so later changes there are not copied here automatically; copy a file again by hand when its fix or look is wanted.
+**Files copied from Snapshot:** everything in `Ui/` except `Glyphs.cs` and `LineIcons.cs`, `Common/DisplayScale.cs` and `DESIGN.md` were copied unchanged. Script Tray is not part of the shared-code check between Snapshot and Display Control, so later changes there are not copied here automatically; copy a file again by hand when its fix or look is wanted.
 
 ## Runtime footprint
 
@@ -141,7 +145,7 @@ Where the tool reads, writes or registers anything once it is running. This is t
 
 %APPDATA%\
 └── Script Tray\
-    ├── settings.ini                    # Key=Value lines: ScriptsFolder, Language, Theme. Created the first time a setting changes;
+    ├── settings.ini                    # Key=Value lines: ScriptsFolder, Language, Theme, ScriptsIcon, ProjectsIcon. Created the first time a setting changes;
     │                                   # unreadable lines fall back to defaults
     └── crash.log                       # Written only after an unexpected error (time, version, Windows version, stack trace);
                                         # started afresh once it passes 256 KB; never sent anywhere
@@ -175,7 +179,7 @@ Windows session/
 - **Node.js does the parsing.** `menu.txt` and `commands.txt` are read by `launchers.js`, not by C#, so the format has one implementation for macOS, Linux and Windows. The cost is a Node.js start (about 0.1 s) per menu open and per project sub-menu, and Node.js on `PATH`.
 - **Arguments are quoted for `CommandLineToArgvW`** (`Launchers.QuoteArgument`), since .NET Framework has no argument list; the self-test sends a label with quotes, backslashes, `& ^ %` and Thai through Node and checks it arrives unchanged.
 - **One command per click.** The Mac shortcut can open several commands as tabs in one window; a menu can't multi-select. Use `scripts\windows\project-launcher.bat <project> <key> <key>…` for that.
-- **Lists are not paged.** `menu.txt` and each `commands.txt` are hand-written files of a few lines; a menu shows every entry, and so does Home.
+- **Lists are not paged.** `menu.txt`, the project folders and each `commands.txt` are hand-made and small; a menu shows every entry. Home keeps long lists manageable instead: Projects lists names only and reads one project's commands when it is opened, and every page has a search box.
 - **Two tray icons** instead of one: the macOS setup has one shortcut per tool, and each icon's menu stays one level deep for scripts.
 - **Not published:** no installer, update check, code signing, release workflow, CI or LICENSE. If that changes, copy the matching pieces from Snapshot (`Tray/UpdateChecker.cs`, `Tray/UpdateInstaller.cs`, `installer/`, `.github/`, `RELEASING.md`).
 - Requires Windows 10 1703 or later (per-monitor v2 DPI awareness, declared in `assets/ScriptTray.manifest`).
@@ -187,7 +191,7 @@ Windows session/
 .\build.ps1 -Test
 ```
 
-Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), theme/accent parsing, and rendering of every Home page (English and Thai, light and dark, plus the error state), both tray menus and both tray icons to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
+Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), search filtering, the Projects list reading no commands until a project is opened, theme/accent parsing, and rendering of every Home page and a project page (English and Thai, light and dark, plus the error and no-match states), both tray menus and every choosable tray icon to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
 
 Not covered automatically: clicking the tray icons and menus, opening Windows Terminal through a real run, the Start-with-Windows registry value, and the folder picker — try these by hand after a change.
 

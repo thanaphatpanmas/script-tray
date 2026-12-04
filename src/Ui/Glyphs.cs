@@ -12,4 +12,6 @@ static class Glyphs
     public const string Globe = "\uE774";
     public const string Palette = "\uE790";
     public const string Power = "\uE7E8";
+    public const string ChevronRight = "\uE76C";
+    public const string Back = "\uE72B";
 }

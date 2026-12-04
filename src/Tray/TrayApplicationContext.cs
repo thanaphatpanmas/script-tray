@@ -16,8 +16,6 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
 
     readonly NotifyIcon scriptsIcon = new NotifyIcon();
     readonly NotifyIcon projectsIcon = new NotifyIcon();
-    readonly Icon scriptsImage = TrayIcons.CreateScripts();
-    readonly Icon projectsImage = TrayIcons.CreateProjects();
     AppSettings settings;
     HomeForm home;
     bool hasExplainedTray;
@@ -29,8 +27,9 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         Theme.Choice = settings.Theme;
         Theme.Refresh();
 
-        SetUpIcon(scriptsIcon, scriptsImage);
-        SetUpIcon(projectsIcon, projectsImage);
+        SetUpIcon(scriptsIcon);
+        SetUpIcon(projectsIcon);
+        UpdateIcons();
         RebuildMenus();
         scriptsIcon.Visible = true;
         projectsIcon.Visible = true;
@@ -46,10 +45,9 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         {
             icon.Visible = false;
             if (icon.ContextMenuStrip != null) icon.ContextMenuStrip.Dispose();
+            if (icon.Icon != null) icon.Icon.Dispose();
             icon.Dispose();
         }
-        scriptsImage.Dispose();
-        projectsImage.Dispose();
         base.ExitThreadCore();
     }
 
@@ -104,10 +102,22 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         ShowNotification(scriptsIcon, AppInfo.Name, Loc.T("notify.stillRunning"));
     }
 
-    void SetUpIcon(NotifyIcon icon, Icon image)
+    void SetUpIcon(NotifyIcon icon)
     {
-        icon.Icon = image;
         icon.MouseClick += (sender, e) => { if (e.Button == MouseButtons.Left) ShowContextMenu.Invoke(icon, null); };
+    }
+
+    void UpdateIcons()
+    {
+        ReplaceIcon(scriptsIcon, TrayIcons.Create(settings.ScriptsIcon));
+        ReplaceIcon(projectsIcon, TrayIcons.Create(settings.ProjectsIcon));
+    }
+
+    static void ReplaceIcon(NotifyIcon notifyIcon, Icon icon)
+    {
+        Icon previous = notifyIcon.Icon;
+        notifyIcon.Icon = icon;
+        if (previous != null) previous.Dispose();
     }
 
     // Menus are built with the theme's colours, so a theme change gets new ones; their entries are read on every open.
@@ -126,10 +136,9 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         {
             // Read the lists on every open so edits to menu.txt and commands.txt show up without a restart.
             ClearItems(menu.Items);
-            ThemedMenu.AddItem(menu.Items, Loc.T("menu.open"), Glyphs.CommandPrompt, delegate { ShowHome(null); }).Font = Theme.BodyStrong;
-            menu.Items.Add(new ToolStripSeparator());
             fill(menu.Items);
-            AddAppItems(menu.Items);
+            menu.Items.Add(new ToolStripSeparator());
+            ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
             e.Cancel = false; // WinForms cancels opening a menu that was empty when it started to open
         };
         ContextMenuStrip previous = icon.ContextMenuStrip;
@@ -160,14 +169,6 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
                     ThemedMenu.AddItem(projectItem.DropDownItems, MenuText(key), Glyphs.Play, delegate { RunCommand(project, key); });
             };
         }
-    }
-
-    void AddAppItems(ToolStripItemCollection items)
-    {
-        items.Add(new ToolStripSeparator());
-        ThemedMenu.AddItem(items, Loc.T("menu.settings"), Glyphs.Settings, delegate { ShowHome(HomePage.Settings); });
-        items.Add(new ToolStripSeparator());
-        ThemedMenu.AddItem(items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
     }
 
     // A failed or empty read becomes a greyed-out line in the menu instead of an error dialog.
@@ -247,6 +248,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         settings = changed;
         SaveSettings();
 
+        if (previous.ScriptsIcon != changed.ScriptsIcon || previous.ProjectsIcon != changed.ProjectsIcon) UpdateIcons();
         if (previous.Theme != changed.Theme)
         {
             Theme.Choice = changed.Theme;

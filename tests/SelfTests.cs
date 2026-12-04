@@ -55,6 +55,7 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         Run("Settings file", TestSettingsStore);
         Run("Localisation", TestLocalisation);
         Run("Launchers", TestLaunchers);
+        Run("Search", TestSearch);
         Run("Theme", TestTheme);
         Run("Rendered forms", TestRenderedForms);
 
@@ -91,20 +92,24 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         {
             AppSettings defaults = AppSettings.CreateDefault();
             Check(defaults.ScriptsFolder.EndsWith(@"\Development\Projects\scripts") && defaults.Theme == ThemeChoice.System, "defaults to the Development\\Projects\\scripts checkout and the Windows theme");
+            Check(defaults.ScriptsIcon == LineIcon.Prompt && defaults.ProjectsIcon == LineIcon.Rocket, "defaults to the prompt icon for scripts and the rocket for projects");
 
             AppSettings settings = AppSettings.CreateDefault();
             settings.ScriptsFolder = @"D:\Code\scripts=1";
             settings.Language = "th";
             settings.Theme = ThemeChoice.Dark;
+            settings.ScriptsIcon = LineIcon.Bolt;
+            settings.ProjectsIcon = LineIcon.Folder;
             SettingsStore.Save(settings, path);
             AppSettings loaded = SettingsStore.Load(path);
             Check(loaded.ScriptsFolder == settings.ScriptsFolder, "keeps a path containing '='");
             Check(loaded.Language == "th" && loaded.Theme == ThemeChoice.Dark, "round-trips language and theme");
+            Check(loaded.ScriptsIcon == LineIcon.Bolt && loaded.ProjectsIcon == LineIcon.Folder, "round-trips the tray icons");
 
-            File.WriteAllLines(path, new[] { "ScriptsFolder=", "Language=fr", "Theme=5", "garbage line", "Unknown=1" });
+            File.WriteAllLines(path, new[] { "ScriptsFolder=", "Language=fr", "Theme=5", "ScriptsIcon=7", "ProjectsIcon=Banana", "garbage line", "Unknown=1" });
             AppSettings repaired = SettingsStore.Load(path);
             Check(repaired.ScriptsFolder == defaults.ScriptsFolder, "an empty scripts folder falls back to the default");
-            Check(repaired.Language == defaults.Language && repaired.Theme == defaults.Theme, "ignores values that aren't one of the choices");
+            Check(repaired.Language == defaults.Language && repaired.Theme == defaults.Theme && repaired.ScriptsIcon == defaults.ScriptsIcon && repaired.ProjectsIcon == defaults.ProjectsIcon, "ignores values that aren't one of the choices");
             Check(SettingsStore.Load(path + ".missing").ScriptsFolder == defaults.ScriptsFolder, "a missing file yields defaults");
 
             AppSettings copy = settings.Clone();
@@ -119,7 +124,7 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
 
     static void TestLocalisation()
     {
-        // Keys go to Loc.T directly or to a helper that calls it (page titles, setting cards), so both forms are collected.
+        // Keys go to Loc.T directly or to a helper that calls it (setting cards), so any key-shaped literal counts as a use.
         var usedKeys = new HashSet<string>();
         var literals = new HashSet<string>();
         foreach (string file in Directory.GetFiles("src", "*.cs", SearchOption.AllDirectories))
@@ -130,12 +135,6 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
             foreach (Match match in Regex.Matches(source, "\"([a-z]+\\.[A-Za-z.]+)\""))
                 literals.Add(match.Groups[1].Value);
         }
-        foreach (Match match in Regex.Matches(File.ReadAllText(Path.Combine("src", "Home", "ScriptsPage.cs")) + File.ReadAllText(Path.Combine("src", "Home", "ProjectsPage.cs")), "base\\(\"([^\"]+)\", \"([^\"]+)\"\\)"))
-        {
-            usedKeys.Add(match.Groups[1].Value);
-            usedKeys.Add(match.Groups[2].Value);
-        }
-
         var known = new HashSet<string>(Loc.Keys);
         string[] missing = usedKeys.Where(key => !known.Contains(key)).ToArray();
         Check(missing.Length == 0, "every key used in code has a translation" + (missing.Length == 0 ? "" : ": " + string.Join(", ", missing)));
@@ -199,6 +198,15 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         }
     }
 
+    static void TestSearch()
+    {
+        string[] entries = { "clean docker", "sync repos", "Docker prune", "upgrade-tools" };
+        Check(LauncherPage.Filter(entries, "  ").SequenceEqual(entries), "a blank search shows everything");
+        Check(LauncherPage.Filter(entries, "DOCKER").SequenceEqual(new[] { "clean docker", "Docker prune" }), "search ignores case and matches anywhere, keeping the order");
+        Check(LauncherPage.Filter(entries, " repos ").SequenceEqual(new[] { "sync repos" }), "search ignores surrounding spaces");
+        Check(LauncherPage.Filter(entries, "zzz").Length == 0, "a search with no match returns nothing");
+    }
+
     static void TestTheme()
     {
         byte[] palette = new byte[32];
@@ -230,6 +238,9 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
                         WaitUntilLoaded(home);
                         RenderForm(home, "home-" + page.ToString().ToLowerInvariant() + "-" + language + "-" + theme);
                     }
+                    home.ShowProject("vscu");
+                    WaitUntilLoaded(home);
+                    RenderForm(home, "home-project-" + language + "-" + theme);
                 }
                 using (ContextMenuStrip scriptsMenu = BuildTrayLikeMenu(new[] { "clean docker", "sync repos", "upgrade-tools" }, Glyphs.Play))
                     RenderMenu(scriptsMenu, "menu-scripts-" + language + "-" + theme);
@@ -253,19 +264,44 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         using (var home = new HomeForm(new FakeHomeHost(settings, false)))
         {
             WaitUntilLoaded(home);
-            Check(((LauncherPage)home.CurrentView).Controls.OfType<TileGrid>().Single().Controls.Count == 3, "the Scripts page has a tile per script");
-            home.ShowPage(HomePage.Projects);
-            WaitUntilLoaded(home);
-            Check(((LauncherPage)home.CurrentView).Controls.OfType<TileGrid>().Count() == 2, "the Projects page has a tile group per project");
+            var scripts = (LauncherPage)home.CurrentView;
+            Check(TileCount(scripts) == 3, "the Scripts page has a tile per script");
+            scripts.SearchText = "SYNC";
+            Check(TileCount(scripts) == 1, "typing in the search box filters the tiles");
+            scripts.SearchText = "nothing like it";
+            Check(TileCount(scripts) == 0 && scripts.Controls.OfType<Label>().Any(label => label.Text.Contains("nothing like it")), "a search with no match says so");
+            RenderForm(home, "home-scripts-no-matches");
+
+            var host = new FakeHomeHost(settings, false);
+            using (var projectsHome = new HomeForm(host))
+            {
+                projectsHome.ShowPage(HomePage.Projects);
+                WaitUntilLoaded(projectsHome);
+                var projects = (LauncherPage)projectsHome.CurrentView;
+                Check(TileCount(projects) == 2 && host.CommandListCount == 0, "the Projects page lists the projects only, without reading their commands");
+                projects.SearchText = "vs";
+                projectsHome.ShowProject("vscu");
+                WaitUntilLoaded(projectsHome);
+                var project = projectsHome.CurrentView as ProjectPage;
+                Check(project != null && project.Project == "vscu" && TileCount(project) == 4 && host.CommandListCount == 1, "opening a project shows a tile per command");
+                project.SearchText = "dev";
+                Check(TileCount(project) == 2, "a project's search filters its commands");
+                Application.DoEvents();
+                projectsHome.ShowPage(HomePage.Projects);
+                Check(((LauncherPage)projectsHome.CurrentView).SearchText == "", "going to Projects from the pane starts a fresh search");
+            }
         }
 
-        using (Icon scripts = TrayIcons.CreateScripts())
-        using (Icon projects = TrayIcons.CreateProjects())
-        {
-            SaveEnlarged(scripts.ToBitmap(), "tray-scripts");
-            SaveEnlarged(projects.ToBitmap(), "tray-projects");
-        }
+        foreach (LineIcon icon in LineIcons.All)
+            using (Icon trayIcon = TrayIcons.Create(icon))
+                SaveEnlarged(trayIcon.ToBitmap(), "tray-" + icon.ToString().ToLowerInvariant());
         Check(true, "forms rendered to " + OutputFolder);
+    }
+
+    static int TileCount(LauncherPage page)
+    {
+        TileGrid tiles = page.Controls.OfType<TileGrid>().SingleOrDefault();
+        return tiles == null ? 0 : tiles.Controls.Count;
     }
 
     // The Scripts and Projects pages read their lists in the background; pump messages until the result is shown.
@@ -298,12 +334,8 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
     static ContextMenuStrip BuildTrayLikeMenu(string[] entries, string glyph)
     {
         ContextMenuStrip menu = ThemedMenu.Create();
-        ThemedMenu.AddItem(menu.Items, Loc.T("menu.open"), Glyphs.CommandPrompt, null).Font = Theme.BodyStrong;
-        menu.Items.Add(new ToolStripSeparator());
         foreach (string entry in entries)
             ThemedMenu.AddItem(menu.Items, entry, glyph, null);
-        menu.Items.Add(new ToolStripSeparator());
-        ThemedMenu.AddItem(menu.Items, Loc.T("menu.settings"), Glyphs.Settings, null);
         menu.Items.Add(new ToolStripSeparator());
         ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, null);
         return menu;
@@ -317,7 +349,8 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         public AppSettings Settings { get { return settings; } }
         public string[] ListScripts() { ThrowIfFailing(); return new[] { "clean docker", "sync repos", "upgrade-tools" }; }
         public string[] ListProjects() { ThrowIfFailing(); return new[] { "boilerplates", "vscu" }; }
-        public string[] ListCommands(string project) { return project == "vscu" ? new[] { "cln:dev", "srv:dev", "verify", "fix" } : new[] { "bmk:cln:dev", "bmk:srv:dev" }; }
+        public int CommandListCount { get; private set; }
+        public string[] ListCommands(string project) { CommandListCount++; return project == "vscu" ? new[] { "cln:dev", "srv:dev", "verify", "fix" } : new[] { "bmk:cln:dev", "bmk:srv:dev" }; }
         public void RunScript(string label) { }
         public void RunCommand(string project, string key) { }
         public void ApplySettings(AppSettings changed) { }

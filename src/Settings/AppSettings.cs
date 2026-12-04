@@ -8,6 +8,8 @@ class AppSettings
     public string ScriptsFolder { get; set; }
     public string Language { get; set; }
     public ThemeChoice Theme { get; set; }
+    public LineIcon ScriptsIcon { get; set; }
+    public LineIcon ProjectsIcon { get; set; }
 
     public static AppSettings CreateDefault()
     {
@@ -15,7 +17,9 @@ class AppSettings
         {
             // The same checkout the Mac shortcuts point at.
             ScriptsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Development", "Projects", "scripts"),
-            Language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "th" ? "th" : "en"
+            Language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "th" ? "th" : "en",
+            ScriptsIcon = LineIcon.Prompt,
+            ProjectsIcon = LineIcon.Rocket
         };
     }
 
@@ -59,7 +63,9 @@ static class SettingsStore
         {
             "ScriptsFolder=" + settings.ScriptsFolder,
             "Language=" + settings.Language,
-            "Theme=" + settings.Theme
+            "Theme=" + settings.Theme,
+            "ScriptsIcon=" + settings.ScriptsIcon,
+            "ProjectsIcon=" + settings.ProjectsIcon
         };
         File.WriteAllLines(filePath, lines.ToArray());
     }
@@ -70,7 +76,16 @@ static class SettingsStore
         {
             case "ScriptsFolder": if (value.Length > 0) settings.ScriptsFolder = value; break;
             case "Language": if (value == "en" || value == "th") settings.Language = value; break;
-            case "Theme": ThemeChoice theme; if (Enum.TryParse(value, true, out theme) && Enum.IsDefined(typeof(ThemeChoice), theme)) settings.Theme = theme; break;
+            case "Theme": settings.Theme = ParseEnum(value, settings.Theme); break;
+            case "ScriptsIcon": settings.ScriptsIcon = ParseEnum(value, settings.ScriptsIcon); break;
+            case "ProjectsIcon": settings.ProjectsIcon = ParseEnum(value, settings.ProjectsIcon); break;
         }
+    }
+
+    // Only a named choice is accepted: Enum.TryParse would also take any number.
+    static T ParseEnum<T>(string value, T fallback) where T : struct
+    {
+        T parsed;
+        return Enum.TryParse(value, true, out parsed) && Enum.IsDefined(typeof(T), parsed) ? parsed : fallback;
     }
 }

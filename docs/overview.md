@@ -16,10 +16,10 @@
 
 ## [ARCHITECTURE.md](../ARCHITECTURE.md) — โครงสร้างของแอป
 
-- [Features](../ARCHITECTURE.md#features-and-defaults): เมนู Script Runner และ Project Launcher, หน้า Scripts/Projects/Settings และการแสดงข้อผิดพลาด
-- [Notification area](../ARCHITECTURE.md#notification-area): ไอคอน 2 ตัวในโปรเซสเดียว คลิกซ้ายหรือขวาเปิดเมนู (ต่างจาก Snapshot ที่คลิกซ้ายเปิดหน้าต่าง) และลำดับรายการในเมนู
+- [Features](../ARCHITECTURE.md#features-and-defaults): เมนู Script Runner และ Project Launcher, หน้า Scripts, หน้า Projects ที่แสดงรายชื่อก่อนแล้วคลิกเข้าไปดูคำสั่ง, ช่องค้นหา, หน้า Settings (รวมการเลือกไอคอน) และการแสดงข้อผิดพลาด
+- [Notification area](../ARCHITECTURE.md#notification-area): ไอคอน 2 ตัวในโปรเซสเดียว คลิกซ้ายหรือขวาเปิดเมนู (ต่างจาก Snapshot ที่คลิกซ้ายเปิดหน้าต่าง) และลำดับรายการในเมนู (มีแค่รายการกับ Exit ต่างจาก DESIGN.md ตามที่ผู้ใช้ขอ เปิด Home ได้โดยเปิด exe ซ้ำ)
 - [Data flow](../ARCHITECTURE.md#data-flow): tray และ Home เรียก `Launchers` ซึ่งรัน `node launchers.js` เพื่ออ่านรายการหรือเปิด terminal
 - [Directory placement patterns](../ARCHITECTURE.md#directory-placement-patterns): ผังไฟล์ ทิศทาง dependency ที่วางไฟล์ใหม่ และไฟล์ที่คัดลอกมาจาก Snapshot
 - [Runtime footprint](../ARCHITECTURE.md#runtime-footprint): `settings.ini`, `crash.log`, ค่า Run ใน registry, mutex/event และโปรเซส node
-- [Decisions and limits](../ARCHITECTURE.md#decisions-and-limits): ให้ Node.js อ่านไฟล์รายการ, การ quote argument, รันได้ทีละคำสั่ง, ไม่แบ่งหน้า, ไอคอน 2 ตัว และไม่เผยแพร่
+- [Decisions and limits](../ARCHITECTURE.md#decisions-and-limits): ให้ Node.js อ่านไฟล์รายการ, การ quote argument, รันได้ทีละคำสั่ง, ไม่แบ่งหน้าแต่ใช้รายชื่อโปรเจกต์กับช่องค้นหาแทน, ไอคอน 2 ตัว และไม่เผยแพร่
 - [Testing](../ARCHITECTURE.md#testing) และ [Build](../ARCHITECTURE.md#build): self-test ครอบคลุมอะไร (รวม launchers.js ปลอม) อะไรต้องลองด้วยมือ และคำสั่ง build

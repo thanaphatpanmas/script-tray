@@ -1,37 +1,25 @@
-using System.Collections.Generic;
-using System.Linq;
+using System;
+using System.Windows.Forms;
 
-// Home → Projects: a section per project folder with a tile per command in its commands.txt.
+// Home → Projects: the project folders only, as compact tiles; a project's commands are read when it is opened.
 class ProjectsPage : LauncherPage
 {
-    readonly IHomeHost host;
+    const int TileMinimumWidth = 260;
+    const int TileHeight = 56;
 
-    public ProjectsPage(IHomeHost host) : base("home.projects", "home.projectsHint")
+    readonly Action<string> openProject;
+
+    public ProjectsPage(IHomeHost host, Action<string> openProject) : base(Loc.T("home.projects"), Loc.T("home.projectsHint"), Loc.T("home.searchProjects"), null)
     {
-        this.host = host;
-        Load(ReadAll, Show);
+        this.openProject = openProject;
+        Load(host.ListProjects);
     }
 
-    List<KeyValuePair<string, string[]>> ReadAll()
+    protected override Control CreateResults(string[] projects)
     {
-        return host.ListProjects().Select(project => new KeyValuePair<string, string[]>(project, host.ListCommands(project))).ToList();
-    }
-
-    void Show(List<KeyValuePair<string, string[]>> projects)
-    {
-        if (projects.Count == 0)
-        {
-            ShowEmpty();
-            return;
-        }
-        foreach (KeyValuePair<string, string[]> project in projects)
-        {
-            string name = project.Key;
-            Controls.Add(TextLabels.Section(name));
-            TileGrid tiles = AddTiles();
-            tiles.Margin = new System.Windows.Forms.Padding(0);
-            foreach (string key in project.Value)
-                tiles.Controls.Add(CreateTile(key, delegate { host.RunCommand(name, key); }));
-        }
+        var tiles = new TileGrid(TileMinimumWidth, TileHeight);
+        foreach (string project in projects)
+            tiles.Controls.Add(CreateOpenTile(project, Glyphs.Folder, delegate { openProject(project); }));
+        return tiles;
     }
 }

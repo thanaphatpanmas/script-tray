@@ -13,14 +13,12 @@ static class Loc
         new[] { "tray.scripts", "Script Runner", "Script Runner" },
         new[] { "tray.projects", "Project Launcher", "Project Launcher" },
 
-        new[] { "menu.open", "Open Script Tray", "เปิด Script Tray" },
         new[] { "menu.loading", "Loading…", "กำลังโหลด…" },
         new[] { "menu.empty", "Nothing to run", "ไม่มีรายการให้รัน" },
-        new[] { "menu.settings", "Settings…", "ตั้งค่า…" },
         new[] { "menu.exit", "Exit", "ออก" },
 
         new[] { "notify.error", "Something went wrong", "เกิดข้อผิดพลาด" },
-        new[] { "notify.stillRunning", "Script Tray is still running. Click its icons in the notification area to run something.", "Script Tray ยังทำงานอยู่ คลิกไอคอนที่ทาสก์บาร์เพื่อรันสคริปต์ได้ตามปกติ" },
+        new[] { "notify.stillRunning", "Script Tray is still running. Click its icons in the notification area to run something, or start ScriptTray.exe again to open this window.", "Script Tray ยังทำงานอยู่ คลิกไอคอนที่ทาสก์บาร์เพื่อรันสคริปต์ หรือเปิด ScriptTray.exe อีกครั้งเพื่อกลับมาที่หน้าต่างนี้" },
         new[] { "crash.recovered", "Something unexpected went wrong: {0}\n\nScript Tray will keep running. Details were saved to:\n{1}", "เกิดข้อผิดพลาดที่ไม่คาดคิด: {0}\n\nScript Tray ยังทำงานต่อได้ รายละเอียดถูกบันทึกไว้ที่:\n{1}" },
         new[] { "crash.fatal", "Script Tray has to close: {0}\n\nDetails were saved to:\n{1}", "Script Tray ต้องปิดตัวลง: {0}\n\nรายละเอียดถูกบันทึกไว้ที่:\n{1}" },
 
@@ -31,7 +29,13 @@ static class Loc
         new[] { "home.scripts", "Scripts", "สคริปต์" },
         new[] { "home.scriptsHint", "The entries in script-runner\\menu.txt. Click one to run it in Windows Terminal.", "รายการใน script-runner\\menu.txt คลิกเพื่อรันใน Windows Terminal" },
         new[] { "home.projects", "Projects", "โปรเจกต์" },
-        new[] { "home.projectsHint", "The commands in each project's commands.txt. Click one to run it in Windows Terminal.", "คำสั่งใน commands.txt ของแต่ละโปรเจกต์ คลิกเพื่อรันใน Windows Terminal" },
+        new[] { "home.projectsHint", "The folders in project-launcher that have a commands.txt. Open one to see its commands.", "โฟลเดอร์ใน project-launcher ที่มี commands.txt เปิดเพื่อดูคำสั่งของโปรเจกต์นั้น" },
+        new[] { "home.projectHint", "The commands in project-launcher\\{0}\\commands.txt. Click one to run it in Windows Terminal.", "คำสั่งใน project-launcher\\{0}\\commands.txt คลิกเพื่อรันใน Windows Terminal" },
+        new[] { "home.allProjects", "All projects", "โปรเจกต์ทั้งหมด" },
+        new[] { "home.searchScripts", "Search scripts", "ค้นหาสคริปต์" },
+        new[] { "home.searchProjects", "Search projects", "ค้นหาโปรเจกต์" },
+        new[] { "home.searchCommands", "Search commands", "ค้นหาคำสั่ง" },
+        new[] { "home.noMatches", "Nothing matches “{0}”.", "ไม่พบรายการที่ตรงกับ “{0}”" },
         new[] { "home.loading", "Loading…", "กำลังโหลด…" },
         new[] { "home.empty", "Nothing to run yet.", "ยังไม่มีรายการให้รัน" },
 
@@ -47,6 +51,9 @@ static class Loc
         new[] { "settings.themeLight", "Light", "สว่าง" },
         new[] { "settings.themeDark", "Dark", "มืด" },
         new[] { "settings.startup", "Start when Windows starts", "เปิดพร้อม Windows" },
+        new[] { "settings.tab.trayIcons", "Tray icons", "ไอคอนที่ทาสก์บาร์" },
+        new[] { "settings.scriptsIcon", "Script Runner icon", "ไอคอน Script Runner" },
+        new[] { "settings.projectsIcon", "Project Launcher icon", "ไอคอน Project Launcher" },
         new[] { "settings.about", "About", "เกี่ยวกับ" },
         new[] { "settings.aboutDescription", "For personal use. Runs your scripts through Node.js; no network access, no telemetry.", "สำหรับใช้เอง รันสคริปต์ผ่าน Node.js ไม่ใช้อินเทอร์เน็ตและไม่เก็บข้อมูลการใช้งาน" }
     };
