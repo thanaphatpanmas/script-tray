@@ -28,15 +28,15 @@ Two icons from one process: **Script Runner** and **Project Launcher**. Each has
 
 | Gesture | Result |
 | --- | --- |
-| Single left-click | Opens the icon's menu through `NotifyIcon`'s own `ShowContextMenu` (called by reflection), the same path as a right-click. This differs from Snapshot and Display Control, whose left-click opens the main window: here the common action is picking an entry, and DESIGN.md asks for it to take one click. |
-| Right-click | WinForms opens the `NotifyIcon.ContextMenuStrip`. |
+| Single left-click | Opens the icon's entries menu through `NotifyIcon`'s own `ShowContextMenu` (called by reflection, with the entries menu set as `ContextMenuStrip` only for the call), the same path as a right-click. This differs from Snapshot and Display Control, whose left-click opens the main window: here the common action is picking an entry, and DESIGN.md asks for it to take one click. |
+| Right-click | WinForms opens the `NotifyIcon.ContextMenuStrip`: the app menu. |
 | Escape or click outside the menu | Dismisses the menu. |
 
-Menu layout: the entries · separator · **Exit**. This departs from DESIGN.md, whose tray menu starts with an item that opens the main window and has a Settings item: the author asked for menus with nothing but the entries and **Exit**, so Home (and Settings in it) opens only by starting `ScriptTray.exe` again, which signals the running copy. The entries are rebuilt in `Opening` on every open (each open starts Node.js once, about a tenth of a second); a project's commands are read once per open, when its sub-menu first opens. Menus are recreated after a theme or language change.
+Two menus per icon, split by button at the author's request: the left-click menu holds only the entries (no app items, so picking stays uncluttered), and the right-click app menu follows DESIGN.md: **Open Script Tray** (BodyStrong) · separator · **Settings…** · separator · **Exit**. Starting `ScriptTray.exe` again also opens Home. The entries are rebuilt in `Opening` on every open (each open starts Node.js once, about a tenth of a second); a project's commands are read once per open, when its sub-menu first opens. Menus are recreated after a theme or language change.
 
 Closing Home leaves the icons running, and the first close shows a balloon saying so and how to open it again. Each icon's picture is chosen in Settings from `LineIcons` and redrawn at once when it changes.
 
-After tray changes, check both a pinned icon and one in the hidden-icons flyout: left- and right-click open the menu, Escape and an outside click dismiss it, a project sub-menu lists its commands, an entry opens Windows Terminal, and starting `ScriptTray.exe` again brings Home forward.
+After tray changes, check both a pinned icon and one in the hidden-icons flyout: left-click opens the entries and right-click the app menu, Escape and an outside click dismiss them, a project sub-menu lists its commands, an entry opens Windows Terminal, and **Open Script Tray** brings Home forward.
 
 ## Data flow
 
@@ -204,7 +204,7 @@ Installed with the installer: **Settings → Apps → Installed apps → Script 
 .\build.ps1 -Test
 ```
 
-Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), search filtering, the Projects list reading no commands until a project is opened, theme/accent parsing, and rendering of every Home page and a project page (English and Thai, light and dark, plus the error and no-match states), both tray menus and every choosable tray icon to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
+Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), search filtering, the Projects list reading no commands until a project is opened, theme/accent parsing, and rendering of every Home page and a project page (English and Thai, light and dark, plus the error and no-match states), both entries menus, the app menu and every choosable tray icon to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
 
 Not covered automatically: clicking the tray icons and menus, opening Windows Terminal through a real run, the Start-with-Windows registry value, and the folder picker — try these by hand after a change.
 

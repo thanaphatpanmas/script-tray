@@ -6,7 +6,7 @@ static class AppInfo
     public const string Name = "Script Tray";
 
     // The one place to bump the version: the exe's file version follows it.
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
 
     public static string SettingsFolder
     {

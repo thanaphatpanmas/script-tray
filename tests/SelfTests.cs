@@ -242,10 +242,12 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
                     WaitUntilLoaded(home);
                     RenderForm(home, "home-project-" + language + "-" + theme);
                 }
-                using (ContextMenuStrip scriptsMenu = BuildTrayLikeMenu(new[] { "clean docker", "sync repos", "upgrade-tools" }, Glyphs.Play))
+                using (ContextMenuStrip scriptsMenu = BuildEntriesMenu(new[] { "clean docker", "sync repos", "upgrade-tools" }, Glyphs.Play))
                     RenderMenu(scriptsMenu, "menu-scripts-" + language + "-" + theme);
-                using (ContextMenuStrip projectsMenu = BuildTrayLikeMenu(new[] { "boilerplates", "vscu" }, Glyphs.Folder))
+                using (ContextMenuStrip projectsMenu = BuildEntriesMenu(new[] { "boilerplates", "vscu" }, Glyphs.Folder))
                     RenderMenu(projectsMenu, "menu-projects-" + language + "-" + theme);
+                using (ContextMenuStrip appMenu = BuildAppMenu())
+                    RenderMenu(appMenu, "menu-app-" + language + "-" + theme);
             }
         }
         Theme.Override(false);
@@ -330,12 +332,21 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         menu.Close();
     }
 
-    // Same items and styling as a tray menu, without starting the tray context.
-    static ContextMenuStrip BuildTrayLikeMenu(string[] entries, string glyph)
+    // Same items and styling as the tray menus (left click: entries; right click: the app menu), without starting the tray context.
+    static ContextMenuStrip BuildEntriesMenu(string[] entries, string glyph)
     {
         ContextMenuStrip menu = ThemedMenu.Create();
         foreach (string entry in entries)
             ThemedMenu.AddItem(menu.Items, entry, glyph, null);
+        return menu;
+    }
+
+    static ContextMenuStrip BuildAppMenu()
+    {
+        ContextMenuStrip menu = ThemedMenu.Create();
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.open"), Glyphs.CommandPrompt, null).Font = Theme.BodyStrong;
+        menu.Items.Add(new ToolStripSeparator());
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.settings"), Glyphs.Settings, null);
         menu.Items.Add(new ToolStripSeparator());
         ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, null);
         return menu;

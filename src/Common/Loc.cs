@@ -15,10 +15,12 @@ static class Loc
 
         new[] { "menu.loading", "Loading…", "กำลังโหลด…" },
         new[] { "menu.empty", "Nothing to run", "ไม่มีรายการให้รัน" },
+        new[] { "menu.open", "Open Script Tray", "เปิด Script Tray" },
+        new[] { "menu.settings", "Settings…", "ตั้งค่า…" },
         new[] { "menu.exit", "Exit", "ออก" },
 
         new[] { "notify.error", "Something went wrong", "เกิดข้อผิดพลาด" },
-        new[] { "notify.stillRunning", "Script Tray is still running. Click its icons in the notification area to run something, or start ScriptTray.exe again to open this window.", "Script Tray ยังทำงานอยู่ คลิกไอคอนที่ทาสก์บาร์เพื่อรันสคริปต์ หรือเปิด ScriptTray.exe อีกครั้งเพื่อกลับมาที่หน้าต่างนี้" },
+        new[] { "notify.stillRunning", "Script Tray is still running. Click an icon in the notification area to run something; right-click it to open this window again.", "Script Tray ยังทำงานอยู่ คลิกไอคอนที่ทาสก์บาร์เพื่อรันสคริปต์ คลิกขวาเพื่อเปิดหน้าต่างนี้อีกครั้ง" },
         new[] { "crash.recovered", "Something unexpected went wrong: {0}\n\nScript Tray will keep running. Details were saved to:\n{1}", "เกิดข้อผิดพลาดที่ไม่คาดคิด: {0}\n\nScript Tray ยังทำงานต่อได้ รายละเอียดถูกบันทึกไว้ที่:\n{1}" },
         new[] { "crash.fatal", "Script Tray has to close: {0}\n\nDetails were saved to:\n{1}", "Script Tray ต้องปิดตัวลง: {0}\n\nรายละเอียดถูกบันทึกไว้ที่:\n{1}" },
 

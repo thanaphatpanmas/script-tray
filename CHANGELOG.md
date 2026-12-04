@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-04
+
+- Left-clicking a tray icon shows only the entries; right-clicking shows **Open Script Tray**, **Settings…** and **Exit**
+
 ## [1.1.0] - 2026-12-04
 
 - Tray menus show only the entries and **Exit**; start `ScriptTray.exe` again to open the Home window

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
@@ -11,11 +12,13 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
 {
     const int NotificationMilliseconds = 5000;
 
-    // NotifyIcon opens its menu only on a right click; this is the method it uses, so a left click opens the same menu.
+    // NotifyIcon opens its menu only on a right click; this is the method it uses, so a left click goes the same way
+    // (foreground handling, dismiss on an outside click) with the entries menu swapped in for the call.
     static readonly MethodInfo ShowContextMenu = typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic);
 
     readonly NotifyIcon scriptsIcon = new NotifyIcon();
     readonly NotifyIcon projectsIcon = new NotifyIcon();
+    readonly Dictionary<NotifyIcon, ContextMenuStrip> entryMenus = new Dictionary<NotifyIcon, ContextMenuStrip>();
     AppSettings settings;
     HomeForm home;
     bool hasExplainedTray;
@@ -45,6 +48,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         {
             icon.Visible = false;
             if (icon.ContextMenuStrip != null) icon.ContextMenuStrip.Dispose();
+            if (entryMenus.ContainsKey(icon)) entryMenus[icon].Dispose();
             if (icon.Icon != null) icon.Icon.Dispose();
             icon.Dispose();
         }
@@ -104,7 +108,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
 
     void SetUpIcon(NotifyIcon icon)
     {
-        icon.MouseClick += (sender, e) => { if (e.Button == MouseButtons.Left) ShowContextMenu.Invoke(icon, null); };
+        icon.MouseClick += (sender, e) => { if (e.Button == MouseButtons.Left) ShowEntries(icon); };
     }
 
     void UpdateIcons()
@@ -129,21 +133,50 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         ReplaceMenu(projectsIcon, FillProjectsMenu);
     }
 
+    // Left click: the entries only. Right click: the app menu (Open, Settings, Exit).
     void ReplaceMenu(NotifyIcon icon, Action<ToolStripItemCollection> fill)
     {
-        ContextMenuStrip menu = ThemedMenu.Create();
-        menu.Opening += (sender, e) =>
+        ContextMenuStrip entries = ThemedMenu.Create();
+        entries.Opening += (sender, e) =>
         {
             // Read the lists on every open so edits to menu.txt and commands.txt show up without a restart.
-            ClearItems(menu.Items);
-            fill(menu.Items);
-            menu.Items.Add(new ToolStripSeparator());
-            ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
+            ClearItems(entries.Items);
+            fill(entries.Items);
             e.Cancel = false; // WinForms cancels opening a menu that was empty when it started to open
         };
+        ContextMenuStrip previousEntries;
+        if (entryMenus.TryGetValue(icon, out previousEntries)) previousEntries.Dispose();
+        entryMenus[icon] = entries;
+
         ContextMenuStrip previous = icon.ContextMenuStrip;
-        icon.ContextMenuStrip = menu;
+        icon.ContextMenuStrip = CreateAppMenu();
         if (previous != null) previous.Dispose();
+    }
+
+    ContextMenuStrip CreateAppMenu()
+    {
+        ContextMenuStrip menu = ThemedMenu.Create();
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.open"), Glyphs.CommandPrompt, delegate { ShowHome(null); }).Font = Theme.BodyStrong;
+        menu.Items.Add(new ToolStripSeparator());
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.settings"), Glyphs.Settings, delegate { ShowHome(HomePage.Settings); });
+        menu.Items.Add(new ToolStripSeparator());
+        ThemedMenu.AddItem(menu.Items, Loc.T("menu.exit"), Glyphs.Close, delegate { ExitThread(); });
+        return menu;
+    }
+
+    // ShowContextMenu shows whatever ContextMenuStrip is set and returns once it is open, so the app menu goes back at once.
+    void ShowEntries(NotifyIcon icon)
+    {
+        ContextMenuStrip appMenu = icon.ContextMenuStrip;
+        icon.ContextMenuStrip = entryMenus[icon];
+        try
+        {
+            ShowContextMenu.Invoke(icon, null);
+        }
+        finally
+        {
+            icon.ContextMenuStrip = appMenu;
+        }
     }
 
     void FillScriptsMenu(ToolStripItemCollection items)
