@@ -2,11 +2,11 @@
 
 > **Last updated:** 2026-12-04
 
-The Windows counterpart of the Script Runner and Project Launcher Apple Shortcuts: two notification-area icons whose menus list what the scripts repository offers and run the chosen entry in Windows Terminal. A manual launch opens Home (Scripts · Projects · Settings). The app is for the author's own use and is not published: there is no installer, release, update check or CI.
+The Windows counterpart of the Script Runner and Project Launcher Apple Shortcuts: two notification-area icons whose menus list what the scripts repository offers and run the chosen entry in Windows Terminal. A manual launch opens Home (Scripts · Projects · Settings). The app is for the author's own use and is not published: there is no release, update check or CI. A locally built installer puts it in Program Files.
 
 - Language/runtime: C# 5 on .NET Framework 4.x (WinForms), compiled with the `csc.exe` that ships with Windows — nothing to install. C# 6+ syntax (`?.`, `$""`, `=>` members) is unavailable with this compiler.
 - UI: Windows 11 (Fluent) look drawn by the app's own controls in `Ui/`, following the Windows light/dark setting and accent colour. The visual rules shared with the author's other apps are in [DESIGN.md](DESIGN.md).
-- Output: one portable `ScriptTray.exe` (version, icon and manifest embedded) built into the repository root and run from there.
+- Output: one portable `ScriptTray.exe` (version, icon and manifest embedded) built into the repository root, wrapped by an Inno Setup installer (`dist\ScriptTray-Setup-<version>.exe`) that installs for all users into `C:\Program Files\Script Tray` by default.
 - Runs entries through Node.js: `node <scripts folder>\scripts\windows\launchers.js`, the entry point `script-runner.bat` and `project-launcher.bat` use, so `menu.txt` and `commands.txt` are parsed in one place only.
 
 ## Features and defaults
@@ -120,6 +120,9 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   ├── make-icon.ps1                   # Regenerates ScriptTray.ico; run only when the design changes
 │   └── ScriptTray.manifest             # Embedded app manifest: per-monitor-v2 DPI, asInvoker, Windows 10/11
 │
+├── installer/
+│   └── ScriptTray.iss                  # Inno Setup script: all-users install (Program Files by default, asks for admin), Start menu, optional desktop icon and startup, uninstaller; version read from the exe
+│
 ├── build.ps1                           # Compiles src/**/*.cs → ScriptTray.exe (or tests → SelfTests.exe with -Test; -Output to build elsewhere)
 ├── docs/
 │   └── overview.md                     # Thai summary of AGENTS.md and ARCHITECTURE.md; not a source of truth
@@ -129,7 +132,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 ├── CLAUDE.md                           # @AGENTS.md
 ├── ARCHITECTURE.md                     # Authoritative file-placement and data-footprint rules
 ├── DESIGN.md                           # Visual design rules shared with the author's other Windows/macOS apps (copied from Snapshot)
-└── .gitignore                          # Ignores build outputs: ScriptTray.exe, tests/out, the test executable
+└── .gitignore                          # Ignores build outputs: ScriptTray.exe, dist/, tests/out, the test executable
 ```
 
 **Adding a feature:** put it in the folder that owns its responsibility; create a new folder only when two or more files would share a responsibility no existing folder owns. Anything used by two or more feature folders moves to `Common/`. Every user-visible string goes through `Loc.T` and must exist in both languages (the self-test scans the source and fails otherwise).
@@ -153,15 +156,21 @@ Where the tool reads, writes or registers anything once it is running. This is t
 <scripts folder>\                       # Read only, through node: scripts\windows\launchers.js, script-runner\menu.txt,
                                         # project-launcher\<project>\commands.txt. What a run does is up to the script
 
-[This repository]/
-└── ScriptTray.exe                      # Reads no sidecar files
+C:\Program Files\Script Tray\          # Installer (the folder can be changed on the first install); asks for admin
+├── ScriptTray.exe                      # Reads no sidecar files. A build in the repository root runs the same way, portable
+└── unins000.exe / .dat                 # The uninstaller
+
+%ProgramData%\Microsoft\Windows\Start Menu\Programs\Script Tray.lnk  # Installer: Start menu shortcut (plus a desktop one if chosen)
 ```
 
 ```text
 # Registered with Windows
 
 HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run
-└── Script Tray = "<path>\ScriptTray.exe" --startup  # --startup keeps the Home window closed at sign-in. Written only while "Start when Windows starts" is on
+└── Script Tray = "<path>\ScriptTray.exe" --startup  # --startup keeps the Home window closed at sign-in. Written only while "Start when Windows starts" is on (or the installer's startup task); the uninstaller removes it
+
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{48171063-9917-456E-BE30-5E4437D02C87}_is1
+                                        # Installer only: the "Installed apps" entry, removed by the uninstaller
 
 # Process-scoped — released on exit
 
@@ -174,6 +183,10 @@ Windows session/
 
 **Not used:** network access, telemetry, temp files, the clipboard.
 
+## Uninstall
+
+Installed with the installer: **Settings → Apps → Installed apps → Script Tray → Uninstall** (removes the exe, shortcuts and the Run value). Portable copy: untick **Start when Windows starts**, choose **Exit** in a tray menu, and delete `ScriptTray.exe`. Either way, optionally delete `%APPDATA%\Script Tray`.
+
 ## Decisions and limits
 
 - **Node.js does the parsing.** `menu.txt` and `commands.txt` are read by `launchers.js`, not by C#, so the format has one implementation for macOS, Linux and Windows. The cost is a Node.js start (about 0.1 s) per menu open and per project sub-menu, and Node.js on `PATH`.
@@ -181,7 +194,7 @@ Windows session/
 - **One command per click.** The Mac shortcut can open several commands as tabs in one window; a menu can't multi-select. Use `scripts\windows\project-launcher.bat <project> <key> <key>…` for that.
 - **Lists are not paged.** `menu.txt`, the project folders and each `commands.txt` are hand-made and small; a menu shows every entry. Home keeps long lists manageable instead: Projects lists names only and reads one project's commands when it is opened, and every page has a search box.
 - **Two tray icons** instead of one: the macOS setup has one shortcut per tool, and each icon's menu stays one level deep for scripts.
-- **Not published:** no installer, update check, code signing, release workflow, CI or LICENSE. If that changes, copy the matching pieces from Snapshot (`Tray/UpdateChecker.cs`, `Tray/UpdateInstaller.cs`, `installer/`, `.github/`, `RELEASING.md`).
+- **Not published:** no update check, code signing, release workflow, CI or LICENSE. The installer is built and run locally; it is Snapshot's `installer/Snapshot.iss` without the in-app-update mode, the license page and the removal of an older per-user copy. If publishing is wanted, copy the matching pieces from Snapshot (`Tray/UpdateChecker.cs`, `Tray/UpdateInstaller.cs`, `.github/`, `RELEASING.md`).
 - Requires Windows 10 1703 or later (per-monitor v2 DPI awareness, declared in `assets/ScriptTray.manifest`).
 - **Unhandled errors** on the UI thread are logged and shown, and the app keeps running; errors on other threads are logged and shown before the process ends.
 
@@ -200,4 +213,7 @@ Not covered automatically: clicking the tray icons and menus, opening Windows Te
 ```powershell
 .\build.ps1                       # ScriptTray.exe in the repository root
 .\build.ps1 -Output dist\x.exe    # elsewhere, e.g. while ScriptTray.exe is running
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\ScriptTray.iss   # installer → dist\ (needs Inno Setup 6)
 ```
+
+To install or upgrade, run `dist\ScriptTray-Setup-<version>.exe`; it asks to close a running Script Tray first. Bump `AppInfo.Version` for each new installer: the installer takes its version from the exe.

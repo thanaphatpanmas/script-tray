@@ -2,7 +2,7 @@
 
 > **Last updated:** 2026-12-04
 
-Script Tray puts the scripts repository's Script Runner and Project Launcher in the Windows notification area: two icons whose menus run an entry in Windows Terminal. A WinForms app in C# 5 on .NET Framework 4.x, compiled by the `csc.exe` that ships with Windows; there is no package manager and nothing to install. It is for personal use and not published. Run commands from the repository root in PowerShell.
+Script Tray puts the scripts repository's Script Runner and Project Launcher in the Windows notification area: two icons whose menus run an entry in Windows Terminal. A WinForms app in C# 5 on .NET Framework 4.x, compiled by the `csc.exe` that ships with Windows; there is no package manager and nothing to install to build it. It is for personal use and not published; an Inno Setup installer built locally puts it in Program Files. Run commands from the repository root in PowerShell.
 
 Script Tray is built on the same base as [Snapshot](../snapshot) and [Display Control](../display-control) (window chrome, controls, display scaling, design rules). Its `Ui/` files, `Common/DisplayScale.cs` and `DESIGN.md` were copied from Snapshot, but it is not part of their shared-code check; see [Directory placement patterns](ARCHITECTURE.md#directory-placement-patterns).
 
@@ -39,7 +39,7 @@ These documents define the target standard. Existing code does not override a re
 - Before changing UI, read [DESIGN.md](DESIGN.md). Sizes are written in 96-DPI pixels through `DisplayScale`, fonts come from `Theme`, and controls come from `src/Ui/`; do not create fonts or colours in a feature.
 - Before changing the tray icons, their menus or anything that opens from them, read [Notification area](ARCHITECTURE.md#notification-area). The menus are `ContextMenuStrip`s that Windows opens and closes; do not replace them with a custom window or custom dismiss logic.
 - Before changing how entries are listed or run, read [Decisions and limits](ARCHITECTURE.md#decisions-and-limits): `launchers.js` in the scripts repository owns the `menu.txt` and `commands.txt` formats, and this app does not parse them.
-- Before changing anything the app writes or starts, read [Runtime footprint](ARCHITECTURE.md#runtime-footprint), and update [PRIVACY.md](PRIVACY.md) with any new file, registry value or process.
+- Before changing the installer or anything the app writes or starts, read [Runtime footprint](ARCHITECTURE.md#runtime-footprint) and [Uninstall](ARCHITECTURE.md#uninstall), and update [PRIVACY.md](PRIVACY.md) with any new file, registry value or process.
 - Every user-visible string goes through `Loc.T` and exists in English and Thai.
 - The compiler is C# 5: no `?.`, `$""` or `=>` members.
 - A change the user can notice gets a line in the top section of [CHANGELOG.md](CHANGELOG.md).
@@ -51,6 +51,7 @@ These documents define the target standard. Existing code does not override a re
 | `.\build.ps1 -Test` | Compile and run `tests/SelfTests.cs`; renders windows and menus to `tests/out/*.png`. Needs Node.js on `PATH` |
 | `.\build.ps1` | Build `ScriptTray.exe` in the repository root |
 | `.\build.ps1 -Output dist\x.exe` | Build elsewhere, for example while the app is running |
+| `& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\ScriptTray.iss` | Build the installer into `dist\` from `ScriptTray.exe` (build that first). Needs Inno Setup 6; run from PowerShell, not Git Bash, which rewrites its `/` arguments |
 
 - Run `.\build.ps1 -Test` after every code change. For a UI change, look at the affected renders in `tests/out/` in both themes and both languages.
 - New logic gets a self-test. A bug fix gets a test that fails without the fix. Never weaken or delete a test to make it pass.

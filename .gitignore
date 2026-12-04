@@ -1,3 +1,4 @@
 tests/out/
 tests/SelfTests.exe
 ScriptTray.exe
+dist/

@@ -7,6 +7,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Tray menus show only the entries and **Exit**; start `ScriptTray.exe` again to open the Home window
 - Projects page lists the projects first; open one to see its commands, and **All projects** goes back
 - Search box at the top of the Scripts, Projects and project pages
+- Installer (`ScriptTray-Setup-1.1.0.exe`) that installs into `C:\Program Files\Script Tray` with a Start menu shortcut, an optional start-with-Windows entry and an uninstaller
 - Choose the icon of each tray icon in Settings → Tray icons (prompt, rocket, folder, play, bolt or code); Project Launcher now uses the rocket by default
 
 ## [1.0.0] - 2026-12-04

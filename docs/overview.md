@@ -12,7 +12,7 @@
 - ตารางว่าเอกสารไหนเป็นเจ้าของหัวข้อไหน `DESIGN.md` คัดลอกมาจาก Snapshot และต้องแก้ที่ต้นทางก่อน
 - วิธีแก้เอกสาร: เลือกเอกสารเจ้าของ, ถามก่อนเพิ่มหรือเปลี่ยนกฎ, วันที่ `Last updated`, อัปเดตไฟล์นี้และผังไฟล์ไปพร้อมกัน
 - สิ่งที่ต้องอ่านก่อนแก้โค้ด: ไฟล์ `Ui/` ที่มาจาก Snapshot, UI ตาม `DESIGN.md`, เมนู tray, การอ่านและรันรายการผ่าน `launchers.js`, สิ่งที่แอปเขียนหรือเปิด และ `PRIVACY.md`
-- คำสั่ง build และ test (ต้องมี Node.js) รวมถึงสิ่งที่ต้องตรวจก่อนจบงาน
+- คำสั่ง build, test (ต้องมี Node.js) และสร้าง installer รวมถึงสิ่งที่ต้องตรวจก่อนจบงาน
 
 ## [ARCHITECTURE.md](../ARCHITECTURE.md) — โครงสร้างของแอป
 
@@ -20,6 +20,7 @@
 - [Notification area](../ARCHITECTURE.md#notification-area): ไอคอน 2 ตัวในโปรเซสเดียว คลิกซ้ายหรือขวาเปิดเมนู (ต่างจาก Snapshot ที่คลิกซ้ายเปิดหน้าต่าง) และลำดับรายการในเมนู (มีแค่รายการกับ Exit ต่างจาก DESIGN.md ตามที่ผู้ใช้ขอ เปิด Home ได้โดยเปิด exe ซ้ำ)
 - [Data flow](../ARCHITECTURE.md#data-flow): tray และ Home เรียก `Launchers` ซึ่งรัน `node launchers.js` เพื่ออ่านรายการหรือเปิด terminal
 - [Directory placement patterns](../ARCHITECTURE.md#directory-placement-patterns): ผังไฟล์ ทิศทาง dependency ที่วางไฟล์ใหม่ และไฟล์ที่คัดลอกมาจาก Snapshot
-- [Runtime footprint](../ARCHITECTURE.md#runtime-footprint): `settings.ini`, `crash.log`, ค่า Run ใน registry, mutex/event และโปรเซส node
-- [Decisions and limits](../ARCHITECTURE.md#decisions-and-limits): ให้ Node.js อ่านไฟล์รายการ, การ quote argument, รันได้ทีละคำสั่ง, ไม่แบ่งหน้าแต่ใช้รายชื่อโปรเจกต์กับช่องค้นหาแทน, ไอคอน 2 ตัว และไม่เผยแพร่
-- [Testing](../ARCHITECTURE.md#testing) และ [Build](../ARCHITECTURE.md#build): self-test ครอบคลุมอะไร (รวม launchers.js ปลอม) อะไรต้องลองด้วยมือ และคำสั่ง build
+- [Runtime footprint](../ARCHITECTURE.md#runtime-footprint): `settings.ini`, `crash.log`, ไฟล์ที่ installer ลงใน Program Files, ค่า Run และรายการ Installed apps ใน registry, mutex/event และโปรเซส node
+- [Uninstall](../ARCHITECTURE.md#uninstall): ถอนผ่าน Installed apps หรือลบเองสำหรับตัว portable
+- [Decisions and limits](../ARCHITECTURE.md#decisions-and-limits): ให้ Node.js อ่านไฟล์รายการ, การ quote argument, รันได้ทีละคำสั่ง, ไม่แบ่งหน้าแต่ใช้รายชื่อโปรเจกต์กับช่องค้นหาแทน, ไอคอน 2 ตัว และไม่เผยแพร่ (มี installer ที่สร้างในเครื่องเอง แต่ไม่มี update check)
+- [Testing](../ARCHITECTURE.md#testing) และ [Build](../ARCHITECTURE.md#build): self-test ครอบคลุมอะไร (รวม launchers.js ปลอม) อะไรต้องลองด้วยมือ และคำสั่ง build ทั้ง exe และ installer
