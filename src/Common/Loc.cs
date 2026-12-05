@@ -102,6 +102,8 @@ static class Loc
         new[] { "settings.title", "Settings", "ตั้งค่า" },
         new[] { "settings.tab.general", "General", "ทั่วไป" },
         new[] { "settings.scriptsFolder", "Existing scripts repository", "Repository scripts เดิม" },
+        new[] { "settings.scriptsGuide", "Scripts folder guide", "คู่มือโฟลเดอร์สคริปต์" },
+        new[] { "settings.readScriptsGuide", "Read guide…", "เปิดอ่านคู่มือ…" },
         new[] { "settings.browse", "Browse…", "เลือก…" },
         new[] { "settings.browseDescription", "Choose the folder of your scripts repository", "เลือกโฟลเดอร์ของ repository scripts" },
         new[] { "settings.language", "Language", "ภาษา" },

@@ -26,6 +26,8 @@ Get-FileHash .\ScriptTray-Setup-2.0.0.exe -Algorithm SHA256
 
 In **Settings → Existing scripts repository**, select a checkout containing `scripts\windows\launchers.js`. With Node.js on `PATH`, the tray and Home read `script-runner\menu.txt` and the projects' `commands.txt` through that launcher. A previously saved connection carries over. Choose **Disconnect** to return to the entries saved in Script Tray.
 
+Open **Settings → Scripts folder guide → Read guide…** for offline instructions. The [scripts folder guide](docs/scripts-folder.md) is also available here with examples of both list formats.
+
 ## Build and test
 
 ```powershell
@@ -47,5 +49,7 @@ Script Tray ใช้รันสคริปต์และคำสั่ง�
 4. คลิกไอคอนถาดระบบเพื่อเลือกรายการที่จะรัน คลิกขวาเพื่อเปิดหน้าหลัก ตรวจหาอัปเดต หรือออกจากแอป
 
 ใช้ได้บน Windows 10 เวอร์ชัน 1703 ขึ้นไป หรือ Windows 11 แบบ 64 บิต ตัวแอปและตัวอย่างใช้ได้โดยไม่ต้องติดตั้ง Node.js หากเคยใช้ repository `scripts` ให้เชื่อมโฟลเดอร์ได้ใน **ตั้งค่า → Repository scripts เดิม** โหมดนี้ใช้ Node.js บน `PATH` และสลับกลับมาที่รายการของแอปได้ด้วย **ยกเลิกการเชื่อมต่อ**
+
+อ่าน [คู่มือสร้างโฟลเดอร์สคริปต์](docs/scripts-folder.md) ได้ที่นี่ หรือเปิดในแอปแบบออฟไลน์จาก **ตั้งค่า → คู่มือโฟลเดอร์สคริปต์ → เปิดอ่านคู่มือ…**
 
 ตัวติดตั้งยังไม่มีลายเซ็นดิจิทัล ค่า SHA-256 สำหรับตรวจไฟล์อยู่ใน `SHA256SUMS.txt` ที่หน้าดาวน์โหลด

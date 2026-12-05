@@ -2,6 +2,23 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.3] - 2026-12-05
+
+- Open the scripts folder guide from Settings and read it offline.
+- Use one repository button that switches between **Browse…** and **Disconnect** and aligns with the other settings.
+- Open drop-downs with a themed border, more room around options and enough width for the tray click options.
+- Use square hover targets for the picker’s back and close buttons, with more space beside the title.
+
+## [2.0.2] - 2026-12-04
+
+- Match the repository button width to the settings drop-downs and switch from Browse to Disconnect after connecting.
+
+## [2.0.1] - 2026-12-04
+
+- Give open drop-downs a rounded, themed border and more space around each option.
+- Keep dialog header buttons square on hover and add space between the title and controls.
+- Align the existing scripts repository's Browse button with the other settings, with or without Disconnect.
+
 ## [2.0.0] - 2026-12-04
 
 - Add, edit and run your own PowerShell and batch scripts and project commands from the tray without a scripts repository or Node.js.

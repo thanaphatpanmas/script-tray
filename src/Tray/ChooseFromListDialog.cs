@@ -17,8 +17,8 @@ class ChooseFromListDialog : ThemedForm
 
     readonly IHomeHost host;
     readonly bool isProjects;
-    readonly ThemedButton backButton = new ThemedButton { Glyph = Glyphs.Back, Look = ButtonLook.Subtle };
-    readonly ThemedButton closeButton = new ThemedButton { Glyph = Glyphs.Close, Look = ButtonLook.Subtle };
+    readonly ThemedButton backButton = new ThemedButton { Glyph = Glyphs.Back, Look = ButtonLook.Subtle, IsIconOnly = true };
+    readonly ThemedButton closeButton = new ThemedButton { Glyph = Glyphs.Close, Look = ButtonLook.Subtle, IsIconOnly = true };
     readonly Label prompt = new Label();
     readonly Label caption = new Label();
     readonly TextBox searchBox = new TextBox();
@@ -135,8 +135,7 @@ class ChooseFromListDialog : ThemedForm
         list.ShowsChecks = project != null;
         list.CheckedItems.Clear();
         selectedLocal.Clear();
-        backButton.Visible = project != null;
-        backButton.Tag = project == null ? null : new Action(delegate { ShowLocalStep(null); });
+        SetBackAction(project == null ? null : new Action(delegate { ShowLocalStep(null); }));
         footer.Visible = project != null;
         prompt.Text = project != null ? Loc.T("picker.selectCommands")
             : isProjects ? Loc.T("picker.selectProject") : Loc.T("picker.selectScript");
@@ -204,8 +203,7 @@ class ChooseFromListDialog : ThemedForm
         int thisStep = ++step;
         prompt.Text = promptText;
         caption.Text = captionText;
-        backButton.Visible = back != null;
-        backButton.Tag = back;
+        SetBackAction(back);
         footer.Visible = showsChecks;
         list.ShowsChecks = showsChecks;
         list.CheckedItems.Clear();
@@ -229,6 +227,13 @@ class ChooseFromListDialog : ThemedForm
             entries = task.Result;
             ShowMatches();
         }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    void SetBackAction(Action back)
+    {
+        backButton.Visible = back != null;
+        backButton.Tag = back;
+        prompt.Padding = new Padding(back == null ? 0 : DisplayScale.Scale(8), 0, 0, 0);
     }
 
     void ShowMatches()
@@ -394,7 +399,13 @@ class ChooseFromListDialog : ThemedForm
         caption.UseMnemonic = false;
         Controls.Add(caption);
 
-        var header = new Panel { Dock = DockStyle.Top, Height = controlHeight + DisplayScale.Scale(4) };
+        int gapBelow = DisplayScale.Scale(4);
+        var header = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = controlHeight + gapBelow,
+            Padding = new Padding(0, 0, 0, gapBelow)
+        };
         closeButton.Size = new Size(controlHeight, controlHeight);
         closeButton.Dock = DockStyle.Right;
         closeButton.AccessibleName = Loc.T("picker.close");

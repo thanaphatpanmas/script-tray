@@ -1,6 +1,6 @@
 # Script Tray — Architecture
 
-> **Last updated:** 2026-12-04
+> **Last updated:** 2026-12-05
 
 Script Tray puts Script Runner and Project Launcher in the Windows notification area. A manual launch opens Home (Scripts · Projects · Settings). The default source is a local catalog. An existing scripts repository can be connected in Settings. See [Releasing](RELEASING.md) for CI, installer packages and GitHub Releases.
 
@@ -17,6 +17,7 @@ Script Tray puts Script Runner and Project Launcher in the Windows notification 
 | Script Runner lists scripts. Project Launcher lists projects and loads their commands when opened. The left-click picker has a search box and can run multiple commands. The menu shows the first page of local entries and **See All…** when there are more. | `Tray/TrayApplicationContext`, `Tray/ChooseFromListDialog`, `Ui/ChoiceList` |
 | In repository mode, the tray and Home use the existing launcher. Scripts, projects and project commands use `--list`, `--list-projects` and `--list-commands`, with `--run` or `--run-selection` for execution. Home searches the names returned by the launcher. | `Common/Launchers`, `Home/LauncherPage`, `Home/ScriptsPage`, `Home/ProjectsPage`, `Home/ProjectPage` |
 | Home → Settings connects or disconnects an existing scripts repository, changes language, theme, startup, left-click action and tray icons. Existing nonempty `ScriptsFolder` values carry forward. | `Settings/*`, `Ui/LineIcons` |
+| Home → Settings → Scripts folder guide opens the bundled guide offline with selectable examples. | `Settings/ScriptsGuideForm`, [guide source](docs/scripts-folder.md), `build.ps1` |
 | **Check for Updates** asks GitHub for the latest version on request. Installed copies can download, verify and run the installer after confirmation. Portable copies can open the release page. | `Tray/UpdateChecker`, `Tray/UpdateInstaller` and the installer |
 
 Local runs use Windows PowerShell for `.ps1` and Command Prompt for batch files and project commands. They enter Windows Terminal through its app execution alias when available and keep the console open. The connected repository launcher opens its own terminal and decides its close rules.
@@ -120,6 +121,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   │   ├── LeftClickAction.cs          # What a left click on a tray icon shows: the centred window or a menu
 │   │   ├── IconPicker.cs               # A row of LineIcons to choose a tray icon from (mouse or arrow keys)
 │   │   ├── SettingsPage.cs             # Home → Settings: cards per setting, applied as soon as valid (no OK button); errors shown on the card
+│   │   ├── ScriptsGuideForm.cs         # Read-only window for the embedded scripts folder guide
 │   │   └── StartupRegistration.cs      # "Start with Windows" via the HKCU Run key with --startup (registry is the single source of truth)
 │   │
 │   └── Tray/                           # The always-running shell of the app
@@ -142,7 +144,8 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │
 ├── build.ps1                           # Compiles src/**/*.cs → ScriptTray.exe (or tests → SelfTests.exe with -Test; -Output to build elsewhere)
 ├── docs/
-│   └── overview.md                     # Thai summary of AGENTS.md and ARCHITECTURE.md; not a source of truth
+│   ├── overview.md                     # Thai summary of AGENTS.md and ARCHITECTURE.md; not a source of truth
+│   └── scripts-folder.md               # User guide for adding local scripts and connecting a scripts repository
 │
 ├── .github/workflows/
 │   ├── ci.yml                          # Windows tests, build and render artifacts
@@ -231,7 +234,7 @@ Installed with the installer: **Settings → Apps → Installed apps → Script 
 
 Runs `tests/SelfTests.cs` without touching the mouse or keyboard and without opening visible windows: settings round-trip and repair, language-key coverage (every key used has a translation and every translation is used), the launcher calls against a fake `launchers.js` run by the real Node.js (listing, prefix stripping, argument quoting end to end, the launcher's error text on failure, a missing scripts folder), search filtering, the picker's steps (script → run; project → commands → the ticked ones run together, in list order) and its renders, the Projects list reading no commands until a project is opened, theme/accent parsing, and rendering of every Home page and a project page (English and Thai, light and dark, plus the error and no-match states), both entries menus, the app menu and every choosable tray icon to `tests/out/*.png` for visual inspection. Forms are shown far off-screen without activation; the frame comes from `PrintWindow` and the client area from `DrawToBitmap`, because off-screen DWM leaves some child windows unpainted. In the renders, drop-downs show the native square frame; on screen they are rounded.
 
-Standalone tests cover SQLite round trips, cursor paging, Unicode search, a real batch run and project command through Command Prompt, and English/Thai and light/dark renders of the editor and Home. Update tests use sample release metadata and hashes. Manual checks cover the system tray and its menus, Windows Terminal tabs, the Start-with-Windows registry value, file and folder pickers, installing and the in-app update handoff.
+Standalone tests cover SQLite round trips, cursor paging, Unicode search, a real batch run and project command through Command Prompt, and English/Thai and light/dark renders of the editor and Home. The tests also open and capture the native drop-down list at 100% and 150% and check the picker header's hover target. Update tests use sample release metadata and hashes. Manual checks cover the system tray and its menus, Windows Terminal tabs, the Start-with-Windows registry value, file and folder pickers, installing and the in-app update handoff.
 
 ## Build
 

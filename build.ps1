@@ -10,17 +10,17 @@ $references = @(
 ) | ForEach-Object { "/reference:$_" }
 
 $sources = @(Get-ChildItem "$PSScriptRoot\src" -Filter *.cs -Recurse)
+$resources = @("/resource:$PSScriptRoot\docs\scripts-folder.md,ScriptsFolderGuide")
 if ($Test) {
     # The test harness has its own Main, so the app's entry point is left out.
     $sources = @($sources | Where-Object { $_.Name -ne 'Program.cs' }) + (Get-Item "$PSScriptRoot\tests\SelfTests.cs")
     $target = 'exe'
     $output = "$PSScriptRoot\tests\SelfTests.exe"
-    $resources = @()
 } else {
     $target = 'winexe'
     # -Output lets a build while ScriptTray.exe is running write somewhere else.
     $output = if ($Output) { $Output } else { "$PSScriptRoot\ScriptTray.exe" }
-    $resources = @("/win32icon:$PSScriptRoot\assets\ScriptTray.ico", "/win32manifest:$PSScriptRoot\assets\ScriptTray.manifest")
+    $resources += @("/win32icon:$PSScriptRoot\assets\ScriptTray.ico", "/win32manifest:$PSScriptRoot\assets\ScriptTray.manifest")
 }
 
 & $compiler /nologo /codepage:65001 /target:$target /out:$output @references @resources ($sources | ForEach-Object { $_.FullName })

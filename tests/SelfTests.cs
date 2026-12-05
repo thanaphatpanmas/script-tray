@@ -31,6 +31,12 @@ static class SelfTests
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     static extern int DwmFlush();
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern int GetWindowRgn(IntPtr windowHandle, IntPtr region);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    static extern bool PtInRegion(IntPtr region, int x, int y);
+
     const int PrintWindowRenderFullContent = 2;
 
     // Stands in for scripts\windows\launchers.js: lists fixed entries, and for a run writes the arguments it got to
@@ -60,6 +66,9 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         Run("Search", TestSearch);
         Run("Theme", TestTheme);
         Run("Menu scale", TestMenuScale);
+        Run("Dialog controls", TestDialogControls);
+        Run("Repository settings layout", TestRepositorySettingsLayout);
+        Run("Built-in scripts guide", TestScriptsGuide);
         Run("Rendered forms", TestRenderedForms);
 
         Console.WriteLine();
@@ -114,6 +123,166 @@ else writeFileSync('last-run.json', JSON.stringify([launcher, action, ...rest]))
         finally
         {
             DisplayScale.UseDpi((uint)Math.Round(original * 96));
+        }
+    }
+
+    static void TestDialogControls()
+    {
+        float startingScale = DisplayScale.Factor;
+        try
+        {
+            foreach (uint dpi in new uint[] { 96, 144 })
+            {
+                DisplayScale.UseDpi(dpi);
+                foreach (bool isDark in new[] { false, true })
+                {
+                    Theme.Override(isDark);
+                    foreach (string language in new[] { "en", "th" })
+                    {
+                        Loc.Language = language;
+                        string suffix = language + (isDark ? "-dark-" : "-light-") + dpi;
+                        RenderDropDown(suffix);
+                        if (dpi == 144)
+                            RenderPickerHeader(suffix);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Loc.Language = "en";
+            Theme.Override(false);
+            DisplayScale.UseDpi((uint)Math.Round(startingScale * 96));
+        }
+    }
+
+    static void TestRepositorySettingsLayout()
+    {
+        foreach (bool connected in new[] { false, true })
+        {
+            var settings = AppSettings.CreateDefault();
+            if (connected) settings.ScriptsFolder = @"C:\missing\scripts";
+            using (var form = new Form
+            {
+                StartPosition = FormStartPosition.Manual, Location = new Point(OffScreenCoordinate, OffScreenCoordinate),
+                ClientSize = new Size(DisplayScale.Scale(720), DisplayScale.Scale(550))
+            })
+            {
+                AppSettings applied = null;
+                using (var page = new SettingsPage(settings, value => applied = value, delegate { }) { Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(page);
+                    ShowWindow(form.Handle, ShowNoActivate);
+                    var card = page.Controls.OfType<SettingCard>().First();
+                    var button = card.Controls.OfType<ThemedButton>().Single();
+                    var dropdowns = page.Controls.OfType<SettingCard>().SelectMany(row => row.Controls.OfType<ThemedComboBox>()).Take(2).ToArray();
+                    var language = dropdowns[0];
+                    var theme = dropdowns[1];
+                    Check(button.Width == language.Width && button.Right == language.Right &&
+                        button.Width == theme.Width && button.Right == theme.Right &&
+                        button.Top == (card.Height - button.Height) / 2,
+                        "the repository button aligns with both dropdowns and is vertically centered");
+                    Check(button.Text == Loc.T(connected ? "local.disconnect" : "settings.browse"),
+                        "the repository card shows one button for its current connection state");
+                    if (connected)
+                    {
+                        button.PerformClick();
+                        Check(button.Text == Loc.T("settings.browse") && button.Width == language.Width &&
+                            applied != null && applied.ScriptsFolder == "",
+                            "Disconnect clears the folder and switches the same button back to Browse");
+                    }
+                }
+            }
+        }
+    }
+
+    static void TestScriptsGuide()
+    {
+        string source = File.ReadAllText(Path.Combine("docs", "scripts-folder.md"));
+        foreach (bool dark in new[] { false, true })
+        {
+            Theme.Override(dark);
+            foreach (string language in new[] { "en", "th" })
+            {
+                Loc.Language = language;
+                using (var guide = new ScriptsGuideForm())
+                {
+                    var article = guide.Controls.OfType<StackPanel>().Single();
+                    Check(guide.Text == Loc.T("settings.scriptsGuide") && article.BackColor == Theme.Background,
+                        "the guide has a localized title and follows the active theme");
+                    string code = source.Split(new[] { "```bat" }, StringSplitOptions.None)[1]
+                        .Split(new[] { "```" }, StringSplitOptions.None)[0].Trim().Replace("\r\n", "\n");
+                    var examples = article.Controls.OfType<TextBox>().ToArray();
+                    var paragraphs = article.Controls.OfType<WrappingLabel>().Select(label => label.Text).ToArray();
+                    Check(examples.All(example => example.ReadOnly) && examples.Any(example => example.Text.Replace("\r\n", "\n") == code) &&
+                        paragraphs.Contains("English quick reference") && paragraphs.Contains("ทดสอบและเชื่อมกับแอป"),
+                        "the embedded guide shows both languages and preserves copyable examples");
+                    RenderForm(guide, "scripts-guide-" + language + (dark ? "-dark" : "-light"));
+                }
+            }
+        }
+        Loc.Language = "en";
+        Theme.Override(false);
+    }
+
+    static void RenderDropDown(string suffix)
+    {
+        using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(OffScreenCoordinate, OffScreenCoordinate) })
+        using (var combo = new ThemedComboBox { Width = DisplayScale.Scale(220), FitDropDownWidth = true })
+        {
+            combo.Items.AddRange(new object[] { Loc.T("settings.leftClickDialog"), Loc.T("settings.leftClickMenu") });
+            combo.SelectedIndex = 1;
+            form.Controls.Add(combo);
+            ShowWindow(form.Handle, ShowNoActivate);
+            combo.DroppedDown = true;
+
+            var info = new NativeMethods.ComboBoxInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.ComboBoxInfo)) };
+            NativeMethods.NativeRect bounds;
+            if (!NativeMethods.GetComboBoxInfo(combo.Handle, ref info) || !NativeMethods.GetWindowRect(info.ListHandle, out bounds))
+                throw new InvalidOperationException("The native drop-down did not open");
+            int width = bounds.Right - bounds.Left, height = bounds.Bottom - bounds.Top;
+            int labelWidth = TextRenderer.MeasureText(combo.GetItemText(combo.Items[0]), combo.Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+            Check(width >= Math.Max(combo.Width, labelWidth + DisplayScale.Scale(12) * 2 + 2),
+                "the open list is wide enough to show the full option");
+            IntPtr region = NativeMethods.CreateRoundRectRgn(0, 0, 1, 1, 1, 1);
+            try
+            {
+                Check(GetWindowRgn(info.ListHandle, region) != 0 && !PtInRegion(region, 0, 0) && PtInRegion(region, width / 2, 0),
+                    "the list clips its outer corners and keeps its full middle edge");
+            }
+            finally { NativeMethods.DeleteObject(region); }
+
+            using (var bitmap = new Bitmap(width, height))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                IntPtr hdc = graphics.GetHdc();
+                try { PrintWindow(info.ListHandle, hdc, 0); }
+                finally { graphics.ReleaseHdc(hdc); }
+                Check(bitmap.GetPixel(width / 2, 0).ToArgb() == Theme.ControlBorder.ToArgb(),
+                    "the open list uses the themed control border");
+                bitmap.Save(Path.Combine(OutputFolder, "dropdown-" + suffix + ".png"));
+            }
+            combo.DroppedDown = false;
+            Check(combo.SelectedIndex == 1, "opening and closing the list preserves the selection");
+        }
+    }
+
+    static void RenderPickerHeader(string suffix)
+    {
+        using (var picker = new ChooseFromListDialog(new FakeHomeHost(AppSettings.CreateDefault(), false), true))
+        {
+            picker.ShowCommands("vscu");
+            WaitUntilLoaded(picker);
+            var header = picker.Controls.OfType<Panel>().Single(panel => panel.Controls.OfType<ThemedButton>().Any(button => button.AccessibleName == Loc.T("picker.back")));
+            var back = header.Controls.OfType<ThemedButton>().Single(button => button.AccessibleName == Loc.T("picker.back"));
+            var close = header.Controls.OfType<ThemedButton>().Single(button => button.AccessibleName == Loc.T("picker.close"));
+            var title = header.Controls.OfType<Label>().Single();
+            Check(back.Size == new Size(DisplayScale.Scale(32), DisplayScale.Scale(32)) && close.Size == back.Size &&
+                back.IsIconOnly && close.IsIconOnly && title.Padding.Left == DisplayScale.Scale(8),
+                "back and close are square and the title has room beside the back button");
+            typeof(ThemedButton).GetMethod("OnMouseEnter", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(back, new object[] { EventArgs.Empty });
+            RenderForm(picker, "picker-header-hover-" + suffix);
         }
     }
 

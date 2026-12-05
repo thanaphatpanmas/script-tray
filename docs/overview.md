@@ -1,6 +1,6 @@
 # Overview
 
-> **Last updated:** 2026-12-04
+> **Last updated:** 2026-12-05
 
 สรุปสั้นๆ สำหรับคนอ่านว่า [AGENTS.md](../AGENTS.md) และ [ARCHITECTURE.md](../ARCHITECTURE.md) ของ Script Tray เขียนเรื่องอะไรไว้บ้าง
 
@@ -20,7 +20,8 @@
 - [Notification area](../ARCHITECTURE.md#notification-area) คลิกซ้ายเปิดหน้าต่างเลือกหรือเมนูรายการ คลิกขวาเปิดเมนูแอปเพื่อเปิดหน้าหลัก ตั้งค่า ตรวจหาอัปเดต หรือออก
 - [Data flow](../ARCHITECTURE.md#data-flow) Home กับถาดระบบอ่านรายการจาก SQLite และรันผ่าน PowerShell หรือ Command Prompt เมื่อเชื่อม repository เดิมจะใช้ `node launchers.js`
 - [Directory placement patterns](../ARCHITECTURE.md#directory-placement-patterns): ผังไฟล์ ทิศทาง dependency ที่วางไฟล์ใหม่ และไฟล์ที่คัดลอกมาจาก Snapshot
+- [คู่มือสร้างโฟลเดอร์สคริปต์](scripts-folder.md) มีตัวอย่างทั้งการเพิ่มรายการผ่านหน้าแอปและการจัด repository เดิม เปิดอ่านจากหน้า Settings ได้แบบออฟไลน์
 - [Runtime footprint](../ARCHITECTURE.md#runtime-footprint) ฐานข้อมูล `entries.db` อยู่กับ `settings.ini` ใน AppData การกดตรวจอัปเดตติดต่อ GitHub และการติดตั้งอัปเดตดาวน์โหลดตัวติดตั้งไว้ในโฟลเดอร์ชั่วคราว
 - [Uninstall](../ARCHITECTURE.md#uninstall): ถอนผ่าน Installed apps หรือลบเองสำหรับตัว portable
 - [Decisions and limits](../ARCHITECTURE.md#decisions-and-limits) รายการในแอปค้นหาจากต้นชื่อและแบ่งหน้าละ 20 รายการ หน้าต่างเลือกติ๊กหลายคำสั่งได้ รูปแบบไฟล์ของ repository เดิมยังอ่านผ่าน Node.js
-- [Testing](../ARCHITECTURE.md#testing) และ [Build](../ARCHITECTURE.md#build): self-test ครอบคลุมอะไร (รวม launchers.js ปลอม) อะไรต้องลองด้วยมือ และคำสั่ง build ทั้ง exe และ installer
+- [Testing](../ARCHITECTURE.md#testing) และ [Build](../ARCHITECTURE.md#build) ครอบคลุมการรันคำสั่ง ภาพหน้าจอของ dialog และรายการ dropdown ที่เปิดอยู่ รวมถึงวิธี build exe กับ installer

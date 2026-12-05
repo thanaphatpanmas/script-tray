@@ -11,11 +11,10 @@ class SettingsPage : StackPanel
     readonly Action<AppSettings> apply;
     bool isLoading;
 
-    readonly ThemedButton browseButton = new ThemedButton();
-    readonly ThemedButton disconnectButton = new ThemedButton();
+    readonly ThemedButton folderButton = new ThemedButton();
     readonly ThemedComboBox languageBox = new ThemedComboBox();
     readonly ThemedComboBox themeBox = new ThemedComboBox();
-    readonly ThemedComboBox leftClickBox = new ThemedComboBox();
+    readonly ThemedComboBox leftClickBox = new ThemedComboBox { FitDropDownWidth = true };
     readonly ToggleSwitch startupSwitch = new ToggleSwitch();
     readonly IconPicker scriptsIconPicker = new IconPicker();
     readonly IconPicker projectsIconPicker = new IconPicker();
@@ -41,26 +40,27 @@ class SettingsPage : StackPanel
     {
         Controls.Add(TextLabels.Section(Loc.T("settings.tab.general")));
 
-        browseButton.Text = Loc.T("settings.browse");
-        browseButton.Size = browseButton.GetPreferredSize(System.Drawing.Size.Empty);
-        browseButton.Click += delegate { BrowseForFolder(); };
-        disconnectButton.Text = Loc.T("local.disconnect");
-        disconnectButton.Size = disconnectButton.GetPreferredSize(System.Drawing.Size.Empty);
-        disconnectButton.Click += delegate
+        folderButton.Click += delegate
         {
+            if (working.ScriptsFolder.Length == 0)
+            {
+                BrowseForFolder();
+                return;
+            }
             working.ScriptsFolder = "";
             ShowScriptsFolder();
             Apply();
         };
-        var folderButtons = new FlowLayoutPanel
-        {
-            Height = DisplayScale.Scale(42),
-            Width = browseButton.Width + disconnectButton.Width + browseButton.Margin.Horizontal + disconnectButton.Margin.Horizontal,
-            WrapContents = false
-        };
-        folderButtons.Controls.AddRange(new Control[] { browseButton, disconnectButton });
-        folderCard = AddCard(Glyphs.Folder, "settings.scriptsFolder", null, folderButtons);
+        folderCard = AddCard(Glyphs.Folder, "settings.scriptsFolder", null, Sized(folderButton, NarrowEditor));
         folderCard.IsDescriptionPath = true;
+
+        var guideButton = new ThemedButton { Text = Loc.T("settings.readScriptsGuide") };
+        guideButton.Click += delegate
+        {
+            using (var guide = new ScriptsGuideForm())
+                guide.ShowDialog(FindForm());
+        };
+        AddCard(Glyphs.Info, "settings.scriptsGuide", null, Sized(guideButton, NarrowEditor));
 
         languageBox.Items.AddRange(new object[] { "English", "ไทย" });
         AddCard(Glyphs.Globe, "settings.language", null, Sized(languageBox, NarrowEditor));
@@ -123,7 +123,7 @@ class SettingsPage : StackPanel
     void ShowScriptsFolder()
     {
         bool connected = working.ScriptsFolder.Length > 0;
-        disconnectButton.Visible = connected;
+        folderButton.Text = Loc.T(connected ? "local.disconnect" : "settings.browse");
         folderCard.Description = connected ? working.ScriptsFolder : Loc.T("local.usingLocal");
         folderCard.IsDescriptionPath = connected;
         if (connected)
