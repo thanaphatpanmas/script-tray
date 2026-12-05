@@ -2,10 +2,12 @@
 
 Run your scripts and project commands from the Windows notification area.
 
-**[Download the latest release](https://github.com/thanaphatpanmas/script-tray/releases/latest)** · [ภาษาไทย](#ภาษาไทย)
+**[⬇ Download the latest release](https://github.com/thanaphatpanmas/script-tray/releases/latest)** · [Get started](#get-started) · [Connect a scripts repo](#connect-an-existing-scripts-repository) · [ภาษาไทย](#ภาษาไทย)
 
-- **Script Runner** runs saved PowerShell (`.ps1`) and batch (`.cmd`, `.bat`) scripts.
-- **Project Launcher** runs saved Command Prompt commands in a project folder. The picker can run several commands together.
+| Tray menu | Use it to |
+| --- | --- |
+| **Scripts** | Run saved PowerShell (`.ps1`) and batch (`.cmd`, `.bat`) scripts. |
+| **Projects** | Run saved Command Prompt commands in a project folder and pick several commands to run together. |
 
 ## Get started
 
