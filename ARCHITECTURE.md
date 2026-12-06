@@ -1,6 +1,6 @@
 # Script Tray — Architecture
 
-> **Last updated:** 2026-12-05
+> **Last updated:** 2026-12-06
 
 Script Tray puts Script Runner and Project Launcher in the Windows notification area. A manual launch opens Home (Scripts · Projects · Settings). The default source is a local catalog. An existing scripts repository can be connected in Settings. See [Releasing](RELEASING.md) for CI, installer packages and GitHub Releases.
 
@@ -20,7 +20,7 @@ Script Tray puts Script Runner and Project Launcher in the Windows notification 
 | Home → Settings → Scripts folder guide opens the bundled guide offline with selectable examples. | `Settings/ScriptsGuideForm`, [guide source](docs/scripts-folder.md), `build.ps1` |
 | **Check for Updates** asks GitHub for the latest version on request. Installed copies can download, verify and run the installer after confirmation. Portable copies can open the release page. | `Tray/UpdateChecker`, `Tray/UpdateInstaller` and the installer |
 
-Local runs use Windows PowerShell for `.ps1` and Command Prompt for batch files and project commands. They enter Windows Terminal through its app execution alias when available and keep the console open. The connected repository launcher opens its own terminal and decides its close rules.
+Scripts and project commands use **Settings → Command shell**, which defaults to Windows PowerShell. Batch files use Command Prompt to interpret their contents even when the console is hosted in PowerShell. PowerShell files run in PowerShell. Local runs use Windows Terminal through its app execution alias when available and keep the console open. For a connected repository Script Tray passes the shell choice to `launchers.js` as `SCRIPT_TRAY_PROJECT_SHELL`; the launcher still owns terminal and close rules. Older launchers keep their previous shell behavior.
 
 Errors are shown where they happen: a list that can't be read becomes a greyed-out line in the menu (first line of the launcher's message) or red text on the Home page; a run that fails shows a balloon on the icon it came from. A scripts folder without `scripts\windows\launchers.js` is shown on its Settings card and not applied.
 
@@ -34,7 +34,7 @@ Two icons from one process: **Script Runner** and **Project Launcher**. Each has
 | Right-click | WinForms opens the `NotifyIcon.ContextMenuStrip`: the app menu. |
 | Escape or click outside the menu | Dismisses the menu. |
 
-The left-click menu shows entries and links into Home when the list is empty or there is another page. The right-click app menu has **Open Script Tray**, **Settings…**, **Check for Updates** and **Exit**. Starting `ScriptTray.exe` again opens Home. Entries are rebuilt in `Opening` on every open. A project's commands are read when its submenu first opens. Menus are recreated after a theme or language change. They use the display scale at the pointer unless Home is open.
+The left-click menu shows entries and links into Home when the list is empty or there is another page. The right-click app menu has **Open Script Tray**, **Settings…**, **Check for Updates** and **Exit**. Starting `ScriptTray.exe` again opens Home. Entries reload on every open. Connected repositories show a loading item while Node runs in the background. A project's commands are read when its submenu first opens. Menus are recreated after a theme or language change. They use the display scale at the pointer unless Home is open.
 
 Closing Home leaves the icons running, and the first close shows a balloon saying so and how to open it again. Each icon's picture is chosen in Settings from `LineIcons` and redrawn at once when it changes.
 
@@ -81,6 +81,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │   │   ├── AppInfo.cs                  # App name (mutex, registry value, AppData folder), version, settings and crash-log paths — the one place to rename or version the app
 │   │   ├── NativeMethods.cs            # All user32/shcore/dwmapi/uxtheme P/Invoke declarations
 │   │   ├── DisplayScale.cs             # Live DPI factor of the display windows open on, for sizes written in pixels (copied from Snapshot)
+│   │   ├── Elevation.cs                # Windows consent, restart flag and single-instance permissions (from Snapshot)
 │   │   ├── Loc.cs                      # English/Thai strings, one row per key so a translation can't be half-missing
 │   │   ├── Launchers.cs                # Lists and runs entries through Node and launchers.js
 │   │   ├── LocalEntry.cs               # Saved script, project or command with a stable ID
@@ -160,7 +161,7 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 
 **Adding a feature:** put it in the folder that owns its responsibility; create a new folder only when two or more files would share a responsibility no existing folder owns. Anything used by two or more feature folders moves to `Common/`. Every user-visible string goes through `Loc.T` and must exist in both languages (the self-test scans the source and fails otherwise).
 
-**Files copied from Snapshot:** most of `Ui/`, `Common/DisplayScale.cs` and `DESIGN.md` come from Snapshot. `ChoiceList.cs` handles this app's picker. Script Tray is outside the shared-code check between Snapshot and Display Control.
+**Files copied from Snapshot:** most of `Ui/`, `Common/DisplayScale.cs`, `Common/Elevation.cs` and `DESIGN.md` come from Snapshot. `ChoiceList.cs` handles this app's picker. Script Tray is outside the shared-code check between Snapshot and Display Control.
 
 ## Runtime footprint
 
@@ -171,9 +172,9 @@ Where the tool reads, writes or registers anything once it is running. This is t
 
 %APPDATA%\
 └── Script Tray\
-    ├── settings.ini                    # Key=Value lines: ScriptsFolder, Language, Theme, ScriptsIcon, ProjectsIcon, LeftClick. Created the first time a setting changes;
+    ├── settings.ini                    # Key=Value lines: ScriptsFolder, Language, Theme, ScriptsIcon, ProjectsIcon, LeftClick, RunAsAdministrator, AllScriptsAsAdministrator, ProjectShell. Created the first time a setting changes;
     │                                   # unreadable lines fall back to defaults
-    ├── entries.db                      # Local entries. SQLite can create entries.db-journal while writing
+    ├── entries.db                      # Local entries and administrator choices for scripts, projects, and commands. SQLite can create entries.db-journal while writing
     └── crash.log                       # Written only after an unexpected error (time, version, Windows version, stack trace);
                                         # started afresh once it passes 256 KB; never sent anywhere
 
@@ -205,6 +206,7 @@ Windows session/
 ├── Named event "Script Tray.ShowHome"  # Set by a second launch; the running copy opens its Home window
 ├── Named mutex "Script Tray.Updating" # Held by Setup while handing off an in-app update
 └── Child processes                     # wt.exe, cmd.exe or powershell.exe for local runs; node.exe in repository mode;
+                                        # ShellExecute runas restarts the app or opens a PowerShell wrapper for a saved script;
                                         # Setup for an installed update, default browser for a requested release page
 ```
 
@@ -216,15 +218,25 @@ Installed with the installer: **Settings → Apps → Installed apps → Script 
 
 ## Decisions and limits
 
-- **Node.js does the parsing.** `menu.txt` and `commands.txt` are read by `launchers.js`, not by C#, so the format has one implementation for macOS, Linux and Windows. The cost is a Node.js start (about 0.1 s) per menu open and per project sub-menu, and Node.js on `PATH`.
+- **Run as administrator** is off by default. Turning it on asks for Windows consent and restarts Script Tray when approved. Declining from Settings turns the switch off. Turning the setting off takes effect the next time the app starts. Providing credentials for another account uses that account’s profile. Saved entries have the option in their editor. Connected scripts and commands have a shield switch on each tile. Each project has a setting that covers its commands, and the Scripts page has a setting that covers every script. A broader setting leaves individual switches visible and disabled and preserves their saved choices. Script Tray stores repository choices by folder and entry name, with the project name included for commands. The effective choice applies from Home, the picker, and the tray menu. Mixed selections from a connected project use separate standard and elevated batches. Declining consent cancels the elevated run. Saved project commands start individually.
+- **Node.js does the parsing.** `menu.txt` and `commands.txt` are read by `launchers.js`, not by C#, so the format has one implementation for macOS, Linux and Windows. Each list read starts Node.js, which must be on `PATH`.
 - **Arguments are quoted for `CommandLineToArgvW`** (`Launchers.QuoteArgument`), since .NET Framework has no argument list; the self-test sends a label with quotes, backslashes, `& ^ %` and Thai through Node and checks it arrives unchanged.
 - **Several commands at once in the picker.** Checked local commands are opened as tabs when the Windows Terminal alias is available, or as console windows. Home and the menus run one command per click.
-- **Saved lists and searches are paged.** SQLite seeks by project, type and name prefix. Home, the picker and the menu read up to 20 entries plus one look-ahead row. The picker keeps up to 20 checked commands across pages. The existing Node list interface returns whole lists and is intended for curated repositories.
+- **Saved lists and searches are paged.** SQLite seeks by project, type and name prefix. Home, the picker and the menu read up to 20 entries plus one look-ahead row. The picker keeps up to 20 checked commands across pages. For connected repositories, see [Performance](#performance) for the list limits.
 - **The picker follows the Shortcuts steps.** Choose a script or choose a project before its commands load. A local command runs in its saved drive-backed project folder. The local editor accepts a drive-backed working folder and leaves PowerShell execution policy in force.
+- **Project command syntax follows the selected shell.** Commands containing CMD syntax, including `&&` on the built-in Windows PowerShell, need **Command Prompt (CMD)**.
 - **Two tray icons** instead of one: the macOS setup has one shortcut per tool, and each icon's menu stays one level deep for scripts.
 - Releases use the same tagged build and SHA-256 assets as Snapshot and Display Control. See [Releasing](RELEASING.md).
 - Requires Windows 10 1703 or later (per-monitor v2 DPI awareness, declared in `assets/ScriptTray.manifest`).
 - **Unhandled errors** on the UI thread are logged and shown, and the app keeps running; errors on other threads are logged and shown before the process ends.
+
+## Performance
+
+Connected repository lists run on a background thread in Home, the picker, and the tray menus. A menu shows a loading item immediately, shares an in-flight read if reopened, and discards results from an earlier opening. A project's commands load only when that submenu opens.
+
+Saved lists use SQLite cursor paging. The repository CLI has no paging. Each response is limited to 200 entries and 65,536 characters, including line breaks. Oversized responses produce an error with the limits. The saved catalog supports larger lists. Connected switches query only the names in the current response or selection, and single-entry updates use the indexed repository, project and name. The all-scripts switch stores one setting.
+
+Measure the standalone picker and the connected-repository tray menu separately. For the latter, record time to show the loading item and time to show results. Time the Node command separately when the list itself is slow.
 
 ## Testing
 

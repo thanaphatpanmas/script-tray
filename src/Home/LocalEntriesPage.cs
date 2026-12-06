@@ -35,7 +35,10 @@ sealed class LocalEntriesPage : StackPanel
         var add = Button(AddLabel(kind), AddEntry, ButtonLook.Accent);
         var actions = Buttons(add);
         if (kind == EntryKind.Script)
+        {
             actions.Controls.Add(Button(Loc.T("local.demo"), host.RunDemo, ButtonLook.Standard));
+            Controls.Add(LauncherPage.CreateAllScriptsAdminCard(host, new ToggleSwitch()));
+        }
         Controls.Add(actions);
 
         search.AccessibleName = Loc.T("local.search");
@@ -89,7 +92,10 @@ sealed class LocalEntriesPage : StackPanel
         try
         {
             if (entry.Id != null) entry = catalog.Get(entry.Id);
-            using (var editor = new LocalEntryEditor(catalog, entry))
+            string inheritedAdmin = null;
+            if (kind == EntryKind.Script && host.Settings.AllScriptsAsAdministrator) inheritedAdmin = "local.adminScriptsEnabled";
+            if (kind == EntryKind.Command && project.RunAsAdministrator) inheritedAdmin = "local.adminProjectEnabled";
+            using (var editor = new LocalEntryEditor(catalog, entry, host.Settings.RunAsAdministrator, inheritedAdmin))
                 if (editor.ShowDialog(FindForm()) == DialogResult.OK) LoadPage(null);
         }
         catch (InvalidOperationException error)

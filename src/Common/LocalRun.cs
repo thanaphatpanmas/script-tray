@@ -36,7 +36,7 @@ static class LocalRun
             throw new InvalidOperationException(Loc.T("local.folderRequired"));
     }
 
-    public static ProcessStartInfo Prepare(LocalEntry entry, LocalEntry project, bool keepOpen)
+    public static ProcessStartInfo Prepare(LocalEntry entry, LocalEntry project, bool keepOpen, ProjectShell shell = ProjectShell.PowerShell)
     {
         Validate(entry);
         if (entry.Kind == EntryKind.Command)
@@ -44,6 +44,8 @@ static class LocalRun
             if (project == null || project.Kind != EntryKind.Project || project.Id != entry.ParentId)
                 throw new InvalidOperationException(Loc.T("local.entryMissing"));
             Validate(project);
+            if (shell == ProjectShell.PowerShell)
+                return ConsoleProcess(PowerShell, EncodedPowerShellArguments(entry.Target, keepOpen), project.Directory);
             return Command(entry.Target, project.Directory, keepOpen);
         }
         if (entry.Kind != EntryKind.Script)
@@ -56,9 +58,12 @@ static class LocalRun
                 "-File " + Launchers.QuoteArgument(entry.Target) + arguments, folder);
 
         // The variable protects a literal path containing % from cmd's expansion pass.
-        var script = Command("\"%" + ScriptVariable + "%\"" + arguments, folder, keepOpen);
+        bool usePowerShell = shell == ProjectShell.PowerShell;
+        var script = Command("\"%" + ScriptVariable + "%\"" + arguments, folder, keepOpen && !usePowerShell);
         script.EnvironmentVariables[ScriptVariable] = entry.Target;
-        return script;
+        return usePowerShell
+            ? ConsoleProcess(PowerShell, WrapperArguments(script, ScriptVariable, keepOpen), folder)
+            : script;
     }
 
     public static void Demo()
@@ -66,29 +71,37 @@ static class LocalRun
         Start(Command("ver", Environment.SystemDirectory, true));
     }
 
-    public static void Start(ProcessStartInfo console)
+    public static bool Start(ProcessStartInfo console, bool requestAdministrator = false)
     {
+        bool isElevated = Elevation.IsElevated;
+        if (requestAdministrator && !isElevated)
+        {
+            try
+            {
+                return Elevation.TryStartElevated(PrepareElevation(console));
+            }
+            catch (Win32Exception)
+            {
+                throw new InvalidOperationException(Loc.T("local.startError"));
+            }
+        }
+
         string terminal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             @"Microsoft\WindowsApps\wt.exe");
-        if (File.Exists(terminal))
+        // Keep inherited administrator rights by starting the console directly.
+        if (!isElevated && File.Exists(terminal))
         {
             try
             {
                 // Send only base64 through wt, which interprets semicolons in its own command line.
-                string scriptVariable = console.EnvironmentVariables[ScriptVariable];
-                string script = "$p = New-Object System.Diagnostics.ProcessStartInfo; " +
-                    "$p.FileName = " + PowerShellLiteral(console.FileName) + "; " +
-                    "$p.Arguments = " + PowerShellLiteral(console.Arguments) + "; " +
-                    "$p.WorkingDirectory = " + PowerShellLiteral(console.WorkingDirectory) + "; " +
-                    "$p.UseShellExecute = $false; " +
-                    (scriptVariable == null ? "" : "$p.EnvironmentVariables['" + ScriptVariable + "'] = " + PowerShellLiteral(scriptVariable) + "; ") +
-                    "$child = [Diagnostics.Process]::Start($p); $child.WaitForExit(); exit $child.ExitCode";
-                string payload = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-                string arguments = "-w 0 new-tab " + Launchers.QuoteArgument(PowerShell) + " -NoLogo -NoProfile -EncodedCommand " + payload;
+                string tabOptions = console.FileName == PowerShell
+                    ? "--title " + Launchers.QuoteArgument(Loc.T("settings.shellPowerShell")) + " --suppressApplicationTitle "
+                    : "";
+                string arguments = "-w 0 new-tab " + tabOptions + Launchers.QuoteArgument(PowerShell) + " " + WrapperArguments(console);
                 if (arguments.Length < 30000)
                 {
                     using (Process.Start(ConsoleProcess(terminal, arguments, Environment.SystemDirectory))) { }
-                    return;
+                    return true;
                 }
             }
             catch (Win32Exception) { }
@@ -96,11 +109,38 @@ static class LocalRun
         try
         {
             using (Process.Start(console)) { }
+            return true;
         }
         catch (Win32Exception)
         {
             throw new InvalidOperationException(Loc.T("local.startError"));
         }
+    }
+
+    internal static ProcessStartInfo PrepareElevation(ProcessStartInfo console, string environmentVariable = ScriptVariable)
+    {
+        // Shell elevation cannot pass a custom environment to cmd. The wrapper restores it after consent.
+        return new ProcessStartInfo(PowerShell, WrapperArguments(console, environmentVariable)) { WorkingDirectory = console.WorkingDirectory };
+    }
+
+    static string WrapperArguments(ProcessStartInfo console, string environmentVariable = ScriptVariable, bool keepOpen = false)
+    {
+        string value = console.EnvironmentVariables[environmentVariable];
+        string script = "$p = New-Object System.Diagnostics.ProcessStartInfo; " +
+            "$p.FileName = " + PowerShellLiteral(console.FileName) + "; " +
+            "$p.Arguments = " + PowerShellLiteral(console.Arguments) + "; " +
+            "$p.WorkingDirectory = " + PowerShellLiteral(console.WorkingDirectory) + "; " +
+            "$p.UseShellExecute = $false; " +
+            (value == null ? "" : "$p.EnvironmentVariables[" + PowerShellLiteral(environmentVariable) + "] = " + PowerShellLiteral(value) + "; ") +
+            "$child = [Diagnostics.Process]::Start($p); $child.WaitForExit(); " +
+            (keepOpen ? "$global:LASTEXITCODE = $child.ExitCode" : "exit $child.ExitCode");
+        return EncodedPowerShellArguments(script, keepOpen);
+    }
+
+    static string EncodedPowerShellArguments(string command, bool keepOpen)
+    {
+        return "-NoLogo -NoProfile " + (keepOpen ? "-NoExit " : "") +
+            "-EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
     }
 
     static ProcessStartInfo Command(string command, string folder, bool keepOpen)

@@ -14,6 +14,7 @@ sealed class LocalEntry
     public string Target;
     public string Arguments;
     public string Directory;
+    public bool RunAsAdministrator;
     public string SortKey { get { return Name.ToUpperInvariant() + "\u0001" + Id; } }
 
     public override string ToString()

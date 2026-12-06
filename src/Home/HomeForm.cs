@@ -131,7 +131,7 @@ class HomeForm : ThemedForm
                         project => BeginInvoke(new Action(delegate { ShowLocalProject(project); })));
                 return new ProjectsPage(host, Later(new Action<string>(ShowProject)));
             case HomePage.Settings:
-                return new SettingsPage(host.Settings, host.ApplySettings, host.CheckForUpdates);
+                return new SettingsPage(host.Settings, host.ApplySettings, host.SetRunAsAdministrator, host.CheckForUpdates);
             default:
                 if (host.LocalCatalog != null)
                     return new LocalEntriesPage(host, EntryKind.Script, null, null, null);

@@ -28,16 +28,41 @@ class CardButton : Control
         get { return isPressed ? Theme.ControlPressed : isHovered ? Theme.CardHover : Theme.Card; }
     }
 
-    protected override void OnMouseEnter(EventArgs e) { isHovered = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { isHovered = false; isPressed = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { isPressed = true; Invalidate(); } Focus(); base.OnMouseDown(e); }
+    // Child controls use the card's BackColor, so keep it in sync with the painted fill.
+    void RefreshFill()
+    {
+        BackColor = CurrentFill;
+        Invalidate(true);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { isHovered = true; RefreshFill(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { isHovered = false; isPressed = false; RefreshFill(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left && IsActionPoint(e.Location))
+        {
+            isPressed = true;
+            RefreshFill();
+        }
+        Focus();
+        base.OnMouseDown(e);
+    }
     protected override void OnMouseUp(MouseEventArgs e)
     {
         bool wasPressed = isPressed;
         isPressed = false;
-        Invalidate();
+        RefreshFill();
         base.OnMouseUp(e);
-        if (wasPressed && e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location)) RaiseActivated();
+        if (wasPressed && e.Button == MouseButtons.Left && IsActionPoint(e.Location)) RaiseActivated();
+    }
+
+    bool IsActionPoint(Point location)
+    {
+        if (!ClientRectangle.Contains(location)) return false;
+        // Disabled child controls may pass mouse messages to the card.
+        foreach (Control child in Controls)
+            if (child.Visible && child.Bounds.Contains(location)) return false;
+        return true;
     }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }

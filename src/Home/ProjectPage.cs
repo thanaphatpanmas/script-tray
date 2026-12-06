@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -10,13 +11,49 @@ class ProjectPage : LauncherPage
 
     readonly IHomeHost host;
     readonly string project;
+    readonly string folder;
+    HashSet<string> administrators;
+    bool projectAsAdministrator;
 
     public ProjectPage(IHomeHost host, string project, Action back)
-        : base(project, string.Format(Loc.T("home.projectHint"), project), Loc.T("home.searchCommands"), CreateBackBar(back))
+        : this(host, project, back, new ToggleSwitch { Enabled = false, AccessibleName = Loc.T("settings.runAsAdmin") })
+    {
+    }
+
+    ProjectPage(IHomeHost host, string project, Action back, ToggleSwitch adminSwitch)
+        : base(project, string.Format(Loc.T("home.projectHint"), project), Loc.T("home.searchCommands"), CreateBackBar(back),
+            new SettingCard(Glyphs.Shield, Loc.T("settings.runAsAdmin"),
+                Loc.T(host.Settings.RunAsAdministrator ? "local.adminAppEnabled" : "home.projectAdminHint"), adminSwitch))
     {
         this.host = host;
         this.project = project;
-        Load(delegate { return host.ListCommands(project); });
+        folder = host.Settings.ScriptsFolder;
+        Load(delegate
+        {
+            projectAsAdministrator = host.RepositoryEntriesAsAdministrator(folder, EntryKind.Project, new[] { project }).Contains(project);
+            string[] keys = host.ListCommands(project);
+            administrators = host.RepositoryEntriesAsAdministrator(folder, EntryKind.Command, keys, project);
+            return keys;
+        }, delegate
+        {
+            adminSwitch.Checked = projectAsAdministrator;
+            adminSwitch.Enabled = !host.Settings.RunAsAdministrator;
+            adminSwitch.CheckedChanged += delegate
+            {
+                if (adminSwitch.Checked == projectAsAdministrator) return;
+                try
+                {
+                    host.SetRepositoryEntryAdministrator(folder, EntryKind.Project, project, adminSwitch.Checked);
+                    projectAsAdministrator = adminSwitch.Checked;
+                    ShowResults();
+                }
+                catch (InvalidOperationException error)
+                {
+                    adminSwitch.Checked = projectAsAdministrator;
+                    ShowStatus(error.Message, Theme.Danger);
+                }
+            };
+        });
     }
 
     public string Project { get { return project; } }
@@ -25,7 +62,15 @@ class ProjectPage : LauncherPage
     {
         var tiles = new TileGrid(TileMinimumWidth, TileHeight);
         foreach (string key in keys)
-            tiles.Controls.Add(CreateActionTile(key, Glyphs.Play, delegate { host.RunCommand(project, key); }));
+        {
+            tiles.Controls.Add(CreateAdminTile(key, delegate { host.RunCommand(project, key); }, administrators.Contains(key),
+                !host.Settings.RunAsAdministrator && !projectAsAdministrator, enabled =>
+                {
+                    host.SetRepositoryEntryAdministrator(folder, EntryKind.Command, key, enabled, project);
+                    if (enabled) administrators.Add(key);
+                    else administrators.Remove(key);
+                }));
+        }
         return tiles;
     }
 

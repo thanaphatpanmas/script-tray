@@ -1,6 +1,6 @@
 # สร้างโฟลเดอร์สคริปต์สำหรับ Script Tray
 
-> **Last updated:** 2026-12-05
+> **Last updated:** 2026-12-06
 
 ## ใช้โฟลเดอร์ของตัวเองผ่านหน้าแอป
 
@@ -49,15 +49,15 @@ Hello and close=hello;close-on-success
 
 ### เพิ่มโปรเจกต์และคำสั่ง
 
-สร้าง `project-launcher\example\commands.txt` เป็น UTF-8 แบบไม่มี BOM โฟลเดอร์ `example` เป็นชื่อโปรเจกต์ที่แสดงในแอป เขียนหนึ่งคำสั่งต่อบรรทัดในรูป `ชื่อคำสั่ง=คำสั่ง Command Prompt`
+สร้าง `project-launcher\example\commands.txt` เป็น UTF-8 แบบไม่มี BOM โฟลเดอร์ `example` เป็นชื่อโปรเจกต์ที่แสดงในแอป เขียนหนึ่งคำสั่งต่อบรรทัดในรูป `ชื่อคำสั่ง=คำสั่ง` ใช้ไวยากรณ์ของเชลล์ที่ตั้งไว้ในแอป
 
 ```ini
 # คำสั่งเริ่มจากโฟลเดอร์ My Scripts
-Show Windows version=ver
-List example files=cd /d "project-launcher\example" && dir /b
+Show Windows version=cmd /d /c ver
+List example files=cmd /d /c dir /b "project-launcher\example"
 ```
 
-โหมด repository เริ่มคำสั่งจากราก `My Scripts` ใช้ `cd /d "C:\Work\Example Project" && คำสั่งของคุณ` เมื่อต้องการรันจากโฟลเดอร์โปรเจกต์จริง ใช้ชื่อรายการไม่ซ้ำในไฟล์เดียวกัน และเขียน `=` ติดกับชื่อและค่าเพื่อป้องกันช่องว่างกลายเป็นส่วนหนึ่งของชื่อหรือไฟล์
+โหมด repository เริ่มคำสั่งจากราก `My Scripts` ใช้ชื่อรายการที่ไม่ซ้ำกันในไฟล์เดียวกัน และเขียน `=` ติดกับชื่อและค่า
 
 ### ทดสอบและเชื่อมกับแอป
 

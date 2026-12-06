@@ -13,13 +13,14 @@ abstract class LauncherPage : StackPanel
     string[] entries = new string[0];
     Control results;
 
-    protected LauncherPage(string title, string hint, string searchCue, Control header)
+    protected LauncherPage(string title, string hint, string searchCue, Control header, Control options = null)
     {
         Padding = new Padding(DisplayScale.Scale(32), DisplayScale.Scale(24), DisplayScale.Scale(32), DisplayScale.Scale(32));
         MaxContentWidth = 900;
         if (header != null) Controls.Add(header);
         Controls.Add(TextLabels.Title(title));
         Controls.Add(TextLabels.Note(hint));
+        if (options != null) Controls.Add(options);
 
         var searchFrame = new InputFrame(searchBox) { Margin = new Padding(0, 0, 0, DisplayScale.Scale(12)) };
         searchBox.HandleCreated += delegate { NativeMethods.SendMessage(searchBox.Handle, NativeMethods.EmSetCueBanner, (IntPtr)1, searchCue); };
@@ -54,7 +55,7 @@ abstract class LauncherPage : StackPanel
 
     protected abstract Control CreateResults(string[] matches);
 
-    protected void Load(Func<string[]> read)
+    protected void Load(Func<string[]> read, Action loaded = null)
     {
         Task.Factory.StartNew(read).ContinueWith(task =>
         {
@@ -66,11 +67,12 @@ abstract class LauncherPage : StackPanel
                 return;
             }
             entries = task.Result;
+            if (loaded != null) loaded();
             ShowResults();
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
-    void ShowResults()
+    protected void ShowResults()
     {
         if (IsLoading) return;
         if (results != null)
@@ -96,7 +98,7 @@ abstract class LauncherPage : StackPanel
         PerformLayout();
     }
 
-    void ShowStatus(string text, Color color)
+    protected void ShowStatus(string text, Color color)
     {
         status.Text = text;
         status.ForeColor = color;
@@ -118,6 +120,67 @@ abstract class LauncherPage : StackPanel
                 TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
         return tile;
+    }
+
+    protected CardButton CreateAdminTile(string title, Action run, bool isChecked, bool enabled, Action<bool> save)
+    {
+        var tile = CreateActionTile(title, Glyphs.Play, run);
+        var toggle = new TileAdminSwitch
+        {
+            Checked = isChecked,
+            Enabled = enabled,
+            AccessibleName = string.Format(Loc.T("home.scriptAdmin"), title),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right
+        };
+        int padding = DisplayScale.Scale(12);
+        toggle.Location = new Point(tile.Width - toggle.Width - padding, padding);
+        tile.Controls.Add(toggle);
+        toggle.CheckedChanged += delegate
+        {
+            if (toggle.Checked == isChecked) return;
+            try
+            {
+                save(toggle.Checked);
+                isChecked = toggle.Checked;
+            }
+            catch (InvalidOperationException error)
+            {
+                toggle.Checked = isChecked;
+                ShowStatus(error.Message, Theme.Danger);
+            }
+        };
+        return tile;
+    }
+
+    sealed class TileAdminSwitch : ToggleSwitch
+    {
+        readonly int iconWidth = DisplayScale.Scale(20);
+
+        public TileAdminSwitch()
+        {
+            Width += iconWidth;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Theme.DrawGlyph(e.Graphics, Glyphs.Shield, 12f, new Rectangle(0, 0, iconWidth, Height),
+                Enabled ? Theme.SecondaryText : Theme.DisabledText);
+        }
+    }
+
+    internal static SettingCard CreateAllScriptsAdminCard(IHomeHost host, ToggleSwitch toggle)
+    {
+        toggle.AccessibleName = Loc.T("home.allScriptsAdmin");
+        toggle.Checked = host.Settings.AllScriptsAsAdministrator;
+        toggle.Enabled = !host.Settings.RunAsAdministrator;
+        toggle.CheckedChanged += delegate
+        {
+            if (toggle.Checked != host.Settings.AllScriptsAsAdministrator)
+                toggle.Checked = host.SetAllScriptsAsAdministrator(toggle.Checked);
+        };
+        return new SettingCard(Glyphs.Shield, Loc.T("home.allScriptsAdmin"),
+            Loc.T(host.Settings.RunAsAdministrator ? "local.adminAppEnabled" : "home.allScriptsAdminHint"), toggle);
     }
 
     // A compact tile that opens something: icon, title and a chevron on one line, so long lists stay short.

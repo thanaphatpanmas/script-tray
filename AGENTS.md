@@ -1,6 +1,6 @@
 # Agent Instructions
 
-> **Last updated:** 2026-12-04
+> **Last updated:** 2026-12-05
 
 Script Tray puts Script Runner and Project Launcher in the Windows notification area. It runs entries you save in the app or read from a connected scripts repository. It is a WinForms app in C# 5 on .NET Framework 4.x, compiled by the `csc.exe` that ships with Windows. GitHub Releases distributes the portable exe and an Inno Setup installer. Run commands from the repository root in PowerShell.
 
@@ -35,6 +35,7 @@ These documents define the target standard. Existing code does not override a re
 
 ## Before changing code
 
+- For changes that affect responsiveness or RAM, read [Performance](ARCHITECTURE.md#performance) and time the affected action before and after on the same workload. Check idle CPU separately. Report elapsed time and, where relevant, CPU time, private bytes and working set, with the test machine or input and any gaps.
 - Read the relevant sections of [ARCHITECTURE.md](ARCHITECTURE.md) before changing structure, and its [Directory placement patterns](ARCHITECTURE.md#directory-placement-patterns) before adding a file. Dependencies flow one way, as that section shows.
 - Before changing a file in `Ui/` or `Common/DisplayScale.cs`, check whether Snapshot's copy has moved on; prefer copying its newer version over editing here, so the apps keep looking the same. A fix made here belongs in Snapshot and Display Control too: say so.
 - Before changing UI, read [DESIGN.md](DESIGN.md). Sizes are written in 96-DPI pixels through `DisplayScale`, fonts come from `Theme`, and controls come from `src/Ui/`; do not create fonts or colours in a feature.

@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-06
+
+- Choose **Run as administrator** for the whole app, all scripts, an individual script, an entire project, or an individual project command.
+- Match the background of shield switches to the card under the pointer.
+- Choose Windows PowerShell or Command Prompt for scripts and project commands in Settings. Windows PowerShell is the default. Connected repositories need a launcher that supports the shell choice.
+- Keep the tray menu responsive while a connected repository loads scripts or commands. Show the list limit when a repository response is too large.
+
 ## [2.0.3] - 2026-12-05
 
 - Open the scripts folder guide from Settings and read it offline.

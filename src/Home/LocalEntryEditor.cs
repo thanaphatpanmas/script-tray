@@ -12,8 +12,9 @@ sealed class LocalEntryEditor : ThemedForm
     readonly TextBox arguments = new TextBox { MaxLength = 4096 };
     readonly TextBox directory = new TextBox { MaxLength = 4096 };
     readonly WrappingLabel status = new WrappingLabel { ForeColor = Theme.Danger, Font = Theme.Body };
+    readonly ToggleSwitch adminSwitch = new ToggleSwitch();
 
-    public LocalEntryEditor(LocalCatalog catalog, LocalEntry entry)
+    public LocalEntryEditor(LocalCatalog catalog, LocalEntry entry, bool appRunsAsAdministrator, string inheritedAdminHint = null)
     {
         this.catalog = catalog;
         this.entry = entry;
@@ -22,7 +23,7 @@ sealed class LocalEntryEditor : ThemedForm
         ShowInTaskbar = false;
         MinimizeBox = false;
         MaximizeBox = false;
-        ClientSize = new Size(DisplayScale.Scale(560), DisplayScale.Scale(420));
+        ClientSize = new Size(DisplayScale.Scale(560), DisplayScale.Scale(entry.Kind == EntryKind.Script ? 456 : 420));
         MinimumSize = new Size(DisplayScale.Scale(500), DisplayScale.Scale(400));
 
         var fields = new StackPanel
@@ -48,6 +49,14 @@ sealed class LocalEntryEditor : ThemedForm
             AddField(fields, Loc.T("local.command"), target, null);
             fields.Controls.Add(TextLabels.Note(Loc.T("local.commandHint")));
         }
+        adminSwitch.AccessibleName = Loc.T("settings.runAsAdmin");
+        adminSwitch.Checked = entry.RunAsAdministrator;
+        adminSwitch.Enabled = !appRunsAsAdministrator && inheritedAdminHint == null;
+        string hint = appRunsAsAdministrator ? "local.adminAppEnabled" : inheritedAdminHint;
+        if (hint == null)
+            hint = entry.Kind == EntryKind.Project ? "home.projectAdminHint" :
+                entry.Kind == EntryKind.Command ? "local.adminCommandHint" : "local.adminHint";
+        fields.Controls.Add(new SettingCard(Glyphs.Shield, Loc.T("settings.runAsAdmin"), Loc.T(hint), adminSwitch));
         fields.Controls.Add(status);
 
         var save = LocalEntriesPage.Button(Loc.T("local.save"), Save, ButtonLook.Accent);
@@ -112,6 +121,7 @@ sealed class LocalEntryEditor : ThemedForm
         entry.Target = target.Text.Trim();
         entry.Arguments = arguments.Text.Trim();
         entry.Directory = directory.Text.Trim();
+        entry.RunAsAdministrator = adminSwitch.Checked;
         try
         {
             catalog.Save(entry);

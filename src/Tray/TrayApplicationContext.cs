@@ -138,21 +138,44 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
     {
         scriptsIcon.Text = Loc.T("tray.scripts");
         projectsIcon.Text = Loc.T("tray.projects");
-        ReplaceMenu(scriptsIcon, FillScriptsMenu);
-        ReplaceMenu(projectsIcon, FillProjectsMenu);
+        ReplaceMenu(scriptsIcon, EntryKind.Script);
+        ReplaceMenu(projectsIcon, EntryKind.Project);
     }
 
     // Left click: the entries only. Right click: the app menu (Open, Settings, Exit).
-    void ReplaceMenu(NotifyIcon icon, Action<ToolStripItemCollection> fill)
+    void ReplaceMenu(NotifyIcon icon, EntryKind kind)
     {
         ContextMenuStrip entries = ThemedMenu.Create();
-        entries.Opening += (sender, e) =>
+        Task<string[]> pendingList = null;
+        entries.Opening += async (sender, e) =>
         {
             // Read the lists on every open so edits to menu.txt and commands.txt show up without a restart, at the scale
             // of the tray's display.
             UseTrayDisplayScale();
-            ThemedMenu.Refill(entries, fill);
             e.Cancel = false; // WinForms cancels opening a menu that was empty when it started to open
+            string folder = settings.ScriptsFolder;
+            if (folder.Length == 0)
+            {
+                ThemedMenu.Refill(entries, items => FillLocalMenu(items, kind, null));
+                return;
+            }
+
+            ThemedMenu.Refill(entries, delegate { });
+            if (pendingList == null || pendingList.IsCompleted)
+                pendingList = Task.Run(() => kind == EntryKind.Script ? Launchers.ListScripts(folder) : Launchers.ListProjects(folder));
+            Task<string[]> read = pendingList;
+            try
+            {
+                await PopulateConnectedMenu(entries, read, (items, names) =>
+                {
+                    if (kind == EntryKind.Script) FillScriptsMenu(items, names);
+                    else FillProjectsMenu(items, folder, names);
+                });
+            }
+            finally
+            {
+                if (pendingList == read) pendingList = null;
+            }
         };
         ContextMenuStrip previousEntries;
         if (entryMenus.TryGetValue(icon, out previousEntries)) previousEntries.Dispose();
@@ -242,37 +265,30 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         }
     }
 
-    void FillScriptsMenu(ToolStripItemCollection items)
+    void FillScriptsMenu(ToolStripItemCollection items, string[] labels)
     {
-        if (LocalCatalog != null)
-        {
-            FillLocalMenu(items, EntryKind.Script, null);
-            return;
-        }
-        foreach (string label in ReadList(items, delegate { return ListScripts(); }))
+        foreach (string label in labels)
             ThemedMenu.AddItem(items, MenuText(label), Glyphs.Play, delegate { RunScript(label); });
     }
 
-    void FillProjectsMenu(ToolStripItemCollection items)
+    void FillProjectsMenu(ToolStripItemCollection items, string folder, string[] projects)
     {
-        if (LocalCatalog != null)
-        {
-            FillLocalMenu(items, EntryKind.Project, null);
-            return;
-        }
-        foreach (string project in ReadList(items, delegate { return ListProjects(); }))
+        foreach (string project in projects)
         {
             ToolStripMenuItem projectItem = ThemedMenu.AddItem(items, MenuText(project), Glyphs.Folder, null);
             // The placeholder shows the sub-menu arrow; the commands are read only when the sub-menu opens.
             AddNote(projectItem.DropDownItems, Loc.T("menu.loading"));
             bool isFilled = false;
-            projectItem.DropDownOpening += delegate
+            projectItem.DropDownOpening += async delegate
             {
                 if (isFilled) return;
                 isFilled = true;
                 ClearItems(projectItem.DropDownItems);
-                foreach (string key in ReadList(projectItem.DropDownItems, delegate { return ListCommands(project); }))
-                    ThemedMenu.AddItem(projectItem.DropDownItems, MenuText(key), Glyphs.Play, delegate { RunCommand(project, key); });
+                await PopulateConnectedMenu(projectItem.DropDown, Task.Run(() => Launchers.ListCommands(folder, project)), (commands, keys) =>
+                {
+                    foreach (string key in keys)
+                        ThemedMenu.AddItem(commands, MenuText(key), Glyphs.Play, delegate { RunCommand(project, key); });
+                });
             };
         }
     }
@@ -321,21 +337,39 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         }
     }
 
-    // A failed or empty read becomes a greyed-out line in the menu instead of an error dialog.
-    static string[] ReadList(ToolStripItemCollection items, Func<string[]> read)
+    internal static async Task PopulateConnectedMenu(ToolStripDropDown menu, Task<string[]> read, Action<ToolStripItemCollection, string[]> fill)
     {
-        string[] entries;
+        float scale = DisplayScale.Factor;
+        AddNote(menu.Items, Loc.T("menu.loading"));
+        ToolStripItem loading = menu.Items[0];
+        string[] entries = null;
+        string note = null;
         try
         {
-            entries = read();
+            entries = await read;
+            if (entries.Length == 0) note = Loc.T("menu.empty");
         }
         catch (InvalidOperationException error)
         {
-            AddNote(items, error.Message.Split('\n')[0].Trim());
-            return new string[0];
+            note = error.Message.Split('\n')[0].Trim();
         }
-        if (entries.Length == 0) AddNote(items, Loc.T("menu.empty"));
-        return entries;
+
+        // The menu may have opened again or been replaced while Node was running.
+        if (menu.IsDisposed || loading.Owner != menu) return;
+        float previousScale = DisplayScale.Factor;
+        DisplayScale.UseDpi((uint)Math.Round(scale * 96));
+        menu.SuspendLayout();
+        try
+        {
+            if (note != null) AddNote(menu.Items, note);
+            else fill(menu.Items, entries);
+            loading.Dispose();
+        }
+        finally
+        {
+            DisplayScale.UseDpi((uint)Math.Round(previousScale * 96));
+            menu.ResumeLayout(true);
+        }
     }
 
     static void AddNote(ToolStripItemCollection items, string text)
@@ -371,26 +405,84 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
 
     public void RunScript(string label)
     {
-        ReportFailure(scriptsIcon, Launchers.RunScript(settings.ScriptsFolder, label));
+        string folder = settings.ScriptsFolder;
+        ProjectShell shell = settings.ProjectShell;
+        bool allScripts = settings.AllScriptsAsAdministrator;
+        ReportFailure(scriptsIcon, Task.Run(async delegate
+        {
+            bool elevate = !Elevation.IsElevated && (allScripts ||
+                catalog.RepositoryEntriesAsAdministrator(folder, EntryKind.Script, new[] { label }).Contains(label));
+            await Launchers.RunScript(folder, label, elevate, shell);
+        }));
+    }
+
+    public HashSet<string> RepositoryEntriesAsAdministrator(string folder, EntryKind kind, string[] labels, string project = null)
+    {
+        return catalog.RepositoryEntriesAsAdministrator(folder, kind, labels, project);
+    }
+
+    public void SetRepositoryEntryAdministrator(string folder, EntryKind kind, string label, bool enabled, string project = null)
+    {
+        catalog.SetRepositoryEntryAdministrator(folder, kind, label, enabled, project);
+    }
+
+    public bool SetAllScriptsAsAdministrator(bool enabled)
+    {
+        bool previous = settings.AllScriptsAsAdministrator;
+        settings.AllScriptsAsAdministrator = enabled;
+        if (!SaveSettings()) settings.AllScriptsAsAdministrator = previous;
+        return settings.AllScriptsAsAdministrator;
     }
 
     public void RunCommand(string project, string key)
     {
-        ReportFailure(projectsIcon, Launchers.RunCommand(settings.ScriptsFolder, project, key));
+        RunCommands(project, new[] { key });
     }
 
     public void RunCommands(string project, string[] keys)
     {
-        ReportFailure(projectsIcon, Launchers.RunCommands(settings.ScriptsFolder, project, keys));
+        string folder = settings.ScriptsFolder;
+        ProjectShell shell = settings.ProjectShell;
+        ReportFailure(projectsIcon, Task.Run(async delegate
+        {
+            if (Elevation.IsElevated)
+            {
+                await Launchers.RunCommands(folder, project, keys, false, shell);
+                return;
+            }
+            if (catalog.RepositoryEntriesAsAdministrator(folder, EntryKind.Project, new[] { project }).Contains(project))
+            {
+                await Launchers.RunCommands(folder, project, keys, true, shell);
+                return;
+            }
+            var administrators = catalog.RepositoryEntriesAsAdministrator(folder, EntryKind.Command, keys, project);
+            await Task.WhenAll(keys.GroupBy(administrators.Contains).Select(group =>
+                Launchers.RunCommands(folder, project, group.ToArray(), group.Key, shell)));
+        }));
     }
 
     public void RunLocal(string[] ids, bool isProject)
     {
+        ProjectShell shell = settings.ProjectShell;
+        bool allScripts = settings.AllScriptsAsAdministrator;
         ReportFailure(isProject ? projectsIcon : scriptsIcon, Task.Factory.StartNew(delegate
         {
             var actions = ids.Select(catalog.Get).Select(entry =>
-                LocalRun.Prepare(entry, entry.Kind == EntryKind.Command ? catalog.Get(entry.ParentId) : null, true)).ToArray();
-            foreach (var action in actions) LocalRun.Start(action);
+            {
+                LocalEntry project = entry.Kind == EntryKind.Command ? catalog.Get(entry.ParentId) : null;
+                return new
+                {
+                    Console = LocalRun.Prepare(entry, project, true, shell),
+                    RequestAdministrator = entry.RunAsAdministrator || (project != null && project.RunAsAdministrator) ||
+                        (entry.Kind == EntryKind.Script && allScripts)
+                };
+            }).ToArray();
+            bool declined = false;
+            foreach (var action in actions)
+            {
+                if (declined && action.RequestAdministrator) continue;
+                if (!LocalRun.Start(action.Console, action.RequestAdministrator)) declined = true;
+            }
         }));
     }
 
@@ -461,7 +553,7 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         SaveSettings();
 
         if (previous.ScriptsFolder != changed.ScriptsFolder)
-            SynchronizationContext.Current.Post(delegate { ClosePicker(); if (home != null) home.RefreshPage(); }, null);
+            SynchronizationContext.Current.Post(delegate { ClosePicker(); RebuildMenus(); if (home != null) home.RefreshPage(); }, null);
 
         if (previous.ScriptsIcon != changed.ScriptsIcon || previous.ProjectsIcon != changed.ProjectsIcon) UpdateIcons();
         if (previous.Theme != changed.Theme)
@@ -478,11 +570,46 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         }
     }
 
-    void SaveSettings()
+    public bool SetRunAsAdministrator(bool enabled)
+    {
+        bool previous = settings.RunAsAdministrator;
+        settings.RunAsAdministrator = enabled;
+        if (!SaveSettings())
+        {
+            settings.RunAsAdministrator = previous;
+            return previous;
+        }
+
+        if (!enabled)
+        {
+            if (Elevation.IsElevated) ShowNotification(scriptsIcon, AppInfo.Name, Loc.T("notify.adminOffNextStart"));
+            return false;
+        }
+        if (Elevation.IsElevated) return true;
+
+        try
+        {
+            if (Elevation.TryStartElevated(Elevation.RestartArgument))
+            {
+                SynchronizationContext.Current.Post(delegate { ExitThread(); }, null);
+                return true;
+            }
+        }
+        catch (System.ComponentModel.Win32Exception error)
+        {
+            ShowNotification(scriptsIcon, Loc.T("notify.error"), error.Message);
+        }
+        settings.RunAsAdministrator = false;
+        SaveSettings();
+        return false;
+    }
+
+    bool SaveSettings()
     {
         try
         {
             SettingsStore.Save(settings);
+            return true;
         }
         catch (IOException error)
         {
@@ -492,5 +619,6 @@ class TrayApplicationContext : ApplicationContext, IHomeHost
         {
             ShowNotification(scriptsIcon, Loc.T("notify.error"), error.Message);
         }
+        return false;
     }
 }

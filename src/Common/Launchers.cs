@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -12,6 +13,9 @@ static class Launchers
 {
     const string ScriptRunner = "script-runner";
     const string ProjectLauncher = "project-launcher";
+    const string ProjectShellVariable = "SCRIPT_TRAY_PROJECT_SHELL";
+    const int MaxListEntries = 200;
+    const int MaxListCharacters = 64 * 1024;
 
     public static string ScriptPath(string scriptsFolder)
     {
@@ -47,9 +51,59 @@ static class Launchers
     }
 
     // The launcher opens its own terminal window and returns, so the task ends once the window is open.
-    public static Task RunScript(string scriptsFolder, string label)
+    public static Task RunScript(string scriptsFolder, string label, bool elevate = false, ProjectShell shell = ProjectShell.PowerShell)
     {
-        return Task.Factory.StartNew(() => { Run(scriptsFolder, ScriptRunner, "--run", label); });
+        return RunSelection(scriptsFolder, new[] { ScriptRunner, "--run", label }, elevate, shell);
+    }
+
+    static Task RunSelection(string scriptsFolder, string[] arguments, bool elevate, ProjectShell? shell = null)
+    {
+        return Task.Run(delegate
+        {
+            if (!elevate)
+            {
+                Run(scriptsFolder, arguments, null, shell);
+                return;
+            }
+
+            try
+            {
+                using (Process process = Elevation.StartElevated(PrepareElevatedLauncher(scriptsFolder, arguments, shell)))
+                {
+                    if (process == null) return;
+                    process.WaitForExit();
+                    if (process.ExitCode != 0) throw new InvalidOperationException(Loc.T("launcher.failed"));
+                }
+            }
+            catch (Win32Exception error)
+            {
+                throw new InvalidOperationException(error.Message, error);
+            }
+        });
+    }
+
+    internal static ProcessStartInfo PrepareElevatedLauncher(string scriptsFolder, string[] arguments, ProjectShell? shell = null)
+    {
+        CheckFolder(scriptsFolder);
+        string path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (string item in path.Split(Path.PathSeparator))
+        {
+            string folder = item.Trim().Trim('"');
+            if (folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0) continue;
+            bool hasDrive = folder.Length >= 3 && folder[1] == ':' && (folder[2] == '\\' || folder[2] == '/');
+            if (!hasDrive && !folder.StartsWith(@"\\", StringComparison.Ordinal)) continue;
+            string node = Path.Combine(folder, "node.exe");
+            if (!File.Exists(node)) continue;
+            var start = new ProcessStartInfo(node, CommandLine(scriptsFolder, arguments)) { WorkingDirectory = scriptsFolder };
+            if (shell.HasValue)
+            {
+                SetProjectShell(start, shell.Value);
+                start = LocalRun.PrepareElevation(start, ProjectShellVariable);
+            }
+            start.WindowStyle = ProcessWindowStyle.Hidden;
+            return start;
+        }
+        throw new InvalidOperationException(Loc.T("launcher.noNode"));
     }
 
     public static Task RunCommand(string scriptsFolder, string project, string key)
@@ -58,10 +112,14 @@ static class Launchers
     }
 
     // Several keys open together, as tabs of one Windows Terminal window (the launcher decides).
-    public static Task RunCommands(string scriptsFolder, string project, string[] keys)
+    public static Task RunCommands(string scriptsFolder, string project, string[] keys, bool elevate = false, ProjectShell shell = ProjectShell.PowerShell)
     {
-        string[] arguments = new[] { ProjectLauncher, "--run-selection" }.Concat(keys.Select(key => project + "/" + key)).ToArray();
-        return Task.Factory.StartNew(() => { Run(scriptsFolder, arguments); });
+        return RunSelection(scriptsFolder, ProjectSelection(project, keys), elevate, shell);
+    }
+
+    internal static string[] ProjectSelection(string project, string[] keys)
+    {
+        return new[] { ProjectLauncher, "--run-selection" }.Concat(keys.Select(key => project + "/" + key)).ToArray();
     }
 
     // Quotes one argument by the rules CommandLineToArgvW and Node use to split a command line.
@@ -85,18 +143,31 @@ static class Launchers
 
     static string[] List(string scriptsFolder, params string[] arguments)
     {
-        return Run(scriptsFolder, arguments).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        string output = Run(scriptsFolder, arguments, MaxListCharacters);
+        var entries = new List<string>();
+        using (var lines = new StringReader(output))
+        {
+            string line;
+            while ((line = lines.ReadLine()) != null)
+            {
+                if (line.Length == 0) continue;
+                if (entries.Count == MaxListEntries) throw ListTooLarge();
+                entries.Add(line);
+            }
+        }
+        return entries.ToArray();
     }
 
-    static string Run(string scriptsFolder, params string[] arguments)
+    static string Run(string scriptsFolder, string[] arguments, int? outputLimit, ProjectShell? shell = null)
     {
-        string problem = FolderProblem(scriptsFolder);
-        if (problem != null) throw new InvalidOperationException(problem);
+        CheckFolder(scriptsFolder);
 
         Process process;
         try
         {
-            process = Process.Start(StartInfo(scriptsFolder, arguments));
+            ProcessStartInfo start = StartInfo(scriptsFolder, arguments);
+            if (shell.HasValue) SetProjectShell(start, shell.Value);
+            process = Process.Start(start);
         }
         catch (Win32Exception)
         {
@@ -105,19 +176,51 @@ static class Launchers
         using (process)
         {
             Task<string> error = process.StandardError.ReadToEndAsync();
-            string output = process.StandardOutput.ReadToEnd();
+            string output = outputLimit.HasValue ? ReadListOutput(process.StandardOutput, outputLimit.Value) : process.StandardOutput.ReadToEnd();
             process.WaitForExit();
-            if (process.ExitCode == 0) return output;
+            if (process.ExitCode == 0)
+            {
+                if (output == null) throw ListTooLarge();
+                return output;
+            }
             string message = error.Result.Trim();
             throw new InvalidOperationException(message.Length > 0 ? message : Loc.T("launcher.failed"));
         }
     }
 
+    static void SetProjectShell(ProcessStartInfo start, ProjectShell shell)
+    {
+        start.EnvironmentVariables[ProjectShellVariable] = shell == ProjectShell.PowerShell ? "powershell" : "cmd";
+    }
+
+    static void CheckFolder(string scriptsFolder)
+    {
+        string problem = FolderProblem(scriptsFolder);
+        if (problem != null) throw new InvalidOperationException(problem);
+    }
+
+    static string ReadListOutput(StreamReader reader, int limit)
+    {
+        var output = new StringBuilder();
+        var buffer = new char[4096];
+        int read;
+        while ((read = reader.Read(buffer, 0, buffer.Length)) != 0)
+        {
+            if (output == null) continue; // drain stdout so Node can finish and report its exit code
+            if (output.Length + read > limit) output = null;
+            else output.Append(buffer, 0, read);
+        }
+        return output == null ? null : output.ToString();
+    }
+
+    static InvalidOperationException ListTooLarge()
+    {
+        return new InvalidOperationException(string.Format(Loc.T("launcher.listTooLarge"), MaxListEntries, MaxListCharacters));
+    }
+
     static ProcessStartInfo StartInfo(string scriptsFolder, string[] arguments)
     {
-        var commandLine = new StringBuilder(QuoteArgument(ScriptPath(scriptsFolder)));
-        foreach (string argument in arguments) commandLine.Append(' ').Append(QuoteArgument(argument));
-        return new ProcessStartInfo("node", commandLine.ToString())
+        return new ProcessStartInfo("node", CommandLine(scriptsFolder, arguments))
         {
             WorkingDirectory = scriptsFolder,
             UseShellExecute = false,
@@ -127,5 +230,12 @@ static class Launchers
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
+    }
+
+    static string CommandLine(string scriptsFolder, string[] arguments)
+    {
+        var commandLine = new StringBuilder(QuoteArgument(ScriptPath(scriptsFolder)));
+        foreach (string argument in arguments) commandLine.Append(' ').Append(QuoteArgument(argument));
+        return commandLine.ToString();
     }
 }

@@ -39,8 +39,23 @@ sealed class CatalogDatabase : IDisposable
             Execute("PRAGMA foreign_keys = ON");
             Execute("CREATE TABLE IF NOT EXISTS entries (" +
                 "id TEXT PRIMARY KEY NOT NULL, kind INTEGER NOT NULL, parent TEXT REFERENCES entries(id) ON DELETE CASCADE, " +
-                "name TEXT NOT NULL, target TEXT NOT NULL, args TEXT NOT NULL, folder TEXT NOT NULL, sort_key TEXT NOT NULL)");
+                "name TEXT NOT NULL, target TEXT NOT NULL, args TEXT NOT NULL, folder TEXT NOT NULL, sort_key TEXT NOT NULL, " +
+                "run_as_admin INTEGER NOT NULL DEFAULT 0)");
+            if (!HasAdminColumn())
+            {
+                Execute("BEGIN IMMEDIATE");
+                // Another connection may have migrated while this one waited for the write lock.
+                if (!HasAdminColumn())
+                    Execute("ALTER TABLE entries ADD COLUMN run_as_admin INTEGER NOT NULL DEFAULT 0");
+                Execute("COMMIT");
+            }
             Execute("CREATE INDEX IF NOT EXISTS entries_by_parent_and_name ON entries(parent, kind, sort_key)");
+            Execute("CREATE TABLE IF NOT EXISTS repository_script_admin (" +
+                "folder TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY(folder, label)) WITHOUT ROWID");
+            Execute("CREATE TABLE IF NOT EXISTS repository_project_admin (" +
+                "folder TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY(folder, label)) WITHOUT ROWID");
+            Execute("CREATE TABLE IF NOT EXISTS repository_command_admin (" +
+                "folder TEXT NOT NULL, project TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY(folder, project, label)) WITHOUT ROWID");
         }
         catch
         {
@@ -50,6 +65,14 @@ sealed class CatalogDatabase : IDisposable
     }
 
     public int Changes { get { return sqlite3_changes(handle); } }
+
+    bool HasAdminColumn()
+    {
+        using (var columns = Prepare("PRAGMA table_info(entries)"))
+            while (columns.Read())
+                if (columns.Text(1) == "run_as_admin") return true;
+        return false;
+    }
 
     public Statement Prepare(string sql)
     {
