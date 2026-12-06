@@ -20,7 +20,7 @@
 - [Features](../ARCHITECTURE.md#features-and-defaults) หน้า Scripts และ Projects เพิ่ม แก้ และรันรายการที่บันทึกในแอปได้ หน้า Settings เชื่อม repository เดิมและตรวจหาอัปเดตได้
 - [Notification area](../ARCHITECTURE.md#notification-area) คลิกซ้ายเปิดหน้าต่างเลือกหรือเมนูรายการ คลิกขวาเปิดเมนูแอปเพื่อเปิดหน้าหลัก ตั้งค่า ตรวจหาอัปเดต หรือออก
 - [Data flow](../ARCHITECTURE.md#data-flow) Home กับถาดระบบอ่านรายการจาก SQLite และรันผ่าน PowerShell หรือ Command Prompt เมื่อเชื่อม repository เดิมจะใช้ `node launchers.js`
-- [Directory placement patterns](../ARCHITECTURE.md#directory-placement-patterns): ผังไฟล์ ทิศทาง dependency ที่วางไฟล์ใหม่ และไฟล์ที่คัดลอกมาจาก Snapshot
+- [Directory placement patterns](../ARCHITECTURE.md#directory-placement-patterns): ผังไฟล์ ทิศทาง dependency ที่วางไฟล์ใหม่ และไฟล์ที่คัดลอกมาจาก Snapshot ([README preview](preview.png), [quick interaction](quick-use.png))
 - [คู่มือสร้างโฟลเดอร์สคริปต์](scripts-folder.md) มีตัวอย่างทั้งการเพิ่มรายการผ่านหน้าแอปและการจัด repository เดิม เปิดอ่านจากหน้า Settings ได้แบบออฟไลน์
 - [Runtime footprint](../ARCHITECTURE.md#runtime-footprint) ฐานข้อมูล `entries.db` อยู่กับ `settings.ini` ใน AppData การกดตรวจอัปเดตติดต่อ GitHub และการติดตั้งอัปเดตดาวน์โหลดตัวติดตั้งไว้ในโฟลเดอร์ชั่วคราว ตั้งสิทธิ์ผู้ดูแลระบบได้ทั้งแอป สคริปต์ทั้งหมด รายสคริปต์ รายโปรเจกต์ และรายคำสั่ง Settings เลือกเชลล์สำหรับสคริปต์และคำสั่งโปรเจกต์ได้ โดยมี Windows PowerShell เป็นค่าเริ่มต้น
 - [Uninstall](../ARCHITECTURE.md#uninstall): ถอนผ่าน Installed apps หรือลบเองสำหรับตัว portable

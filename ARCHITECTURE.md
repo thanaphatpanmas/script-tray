@@ -145,6 +145,8 @@ Lists are read synchronously when a menu opens (WinForms needs the items before 
 │
 ├── build.ps1                           # Compiles src/**/*.cs → ScriptTray.exe (or tests → SelfTests.exe with -Test; -Output to build elsewhere)
 ├── docs/
+│   ├── preview.png                     # App screenshot shown in the README
+│   ├── quick-use.png                   # Quick interaction illustrated in the README
 │   ├── overview.md                     # Thai summary of AGENTS.md and ARCHITECTURE.md; not a source of truth
 │   └── scripts-folder.md               # User guide for adding local scripts and connecting a scripts repository
 │

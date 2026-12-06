@@ -4,6 +4,10 @@ Run your scripts and project commands from the Windows notification area.
 
 **[⬇ Download the latest release](https://github.com/thanaphatpanmas/script-tray/releases/latest)** · [Get started](#get-started) · [Connect a scripts repo](#connect-an-existing-scripts-repository) · [ภาษาไทย](#ภาษาไทย)
 
+![Script Tray saved scripts and the command picker with two project commands selected to run together.](docs/preview.png)
+
+![The terminal and rocket icons in the Windows notification area open Script Tray's script and project pickers.](docs/quick-use.png)
+
 | Tray menu | Use it to |
 | --- | --- |
 | **Scripts** | Run saved PowerShell (`.ps1`) and batch (`.cmd`, `.bat`) scripts. |
